@@ -14,10 +14,6 @@ jobs:
       - uses: actions/setup-go@v5
         with:
           go-version: '1.25'
-      - name: prepare embed dir
-        run: |
-          mkdir -p internal/server/dist
-          echo '<html>placeholder</html>' > internal/server/dist/index.html
       - run: go vet ./...
       - run: go test -race ./...
 
