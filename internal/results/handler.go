@@ -164,7 +164,17 @@ func getOne(conn *sql.DB, cfg Config) http.Handler {
 }
 func deleteOne(conn *sql.DB) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		writeJSON(w, http.StatusNotImplemented, map[string]string{"error": "not implemented"})
+		pid := r.PathValue("public_id")
+		err := db.DeleteByPublicID(conn, pid)
+		if errors.Is(err, db.ErrNotFound) {
+			writeJSON(w, http.StatusNotFound, map[string]string{"error": "not found"})
+			return
+		}
+		if err != nil {
+			writeJSON(w, http.StatusServiceUnavailable, map[string]string{"error": "delete failed: " + err.Error()})
+			return
+		}
+		w.WriteHeader(http.StatusNoContent)
 	})
 }
 func csvExport(conn *sql.DB, cfg Config) http.Handler {

@@ -157,3 +157,45 @@ func TestGetOne_NotFound(t *testing.T) {
 		t.Errorf("status=%d, want 404", rec.Code)
 	}
 }
+
+func TestDeleteOne(t *testing.T) {
+	conn := newTestDB(t)
+	h := New(conn, Config{})
+
+	// Seed.
+	body, _ := json.Marshal(map[string]any{
+		"started_at": "2026-05-01T12:00:00Z", "duration_ms": 1000,
+		"download_mbps": 1.0, "upload_mbps": 1.0, "latency_ms": 1.0, "jitter_ms": 1.0,
+	})
+	rec := httptest.NewRecorder()
+	req := httptest.NewRequest("POST", "/api/results", bytes.NewReader(body))
+	req.Header.Set("Content-Type", "application/json")
+	h.ServeHTTP(rec, req)
+	var created map[string]any
+	_ = json.Unmarshal(rec.Body.Bytes(), &created)
+	pid := created["public_id"].(string)
+
+	// Delete it.
+	rec = httptest.NewRecorder()
+	req = httptest.NewRequest("DELETE", "/api/results/"+pid, nil)
+	h.ServeHTTP(rec, req)
+	if rec.Code != 204 {
+		t.Errorf("delete: status=%d", rec.Code)
+	}
+
+	// Confirm gone.
+	rec = httptest.NewRecorder()
+	req = httptest.NewRequest("GET", "/api/results/"+pid, nil)
+	h.ServeHTTP(rec, req)
+	if rec.Code != 404 {
+		t.Errorf("after delete: status=%d, want 404", rec.Code)
+	}
+
+	// Second delete returns 404.
+	rec = httptest.NewRecorder()
+	req = httptest.NewRequest("DELETE", "/api/results/"+pid, nil)
+	h.ServeHTTP(rec, req)
+	if rec.Code != 404 {
+		t.Errorf("second delete: status=%d, want 404", rec.Code)
+	}
+}
