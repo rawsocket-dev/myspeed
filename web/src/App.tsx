@@ -1,10 +1,12 @@
 import { Routes, Route } from 'react-router-dom';
+import Home from './routes/Home';
+import Result from './routes/Result';
 
 export default function App() {
   return (
     <Routes>
-      <Route path="/" element={<div className="p-6">Home (placeholder)</div>} />
-      <Route path="/r/:publicId" element={<div className="p-6">Result (placeholder)</div>} />
+      <Route path="/" element={<Home />} />
+      <Route path="/r/:publicId" element={<Result />} />
     </Routes>
   );
 }
