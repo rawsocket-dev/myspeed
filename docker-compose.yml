@@ -1,8 +1,8 @@
 services:
   speedtest:
-    # Pulls from GHCR by default; if `build: .` is uncommented, a local
-    # build will be tagged with this name instead.
-    image: ghcr.io/seitzbg/speedtest:latest
+    # Pulls from the Forgejo registry by default; if `build: .` is uncommented,
+    # a local build will be tagged with this name instead.
+    image: git.fiber.house/seitz/myspeed:latest
     # build: .
     container_name: speedtest
     ports:

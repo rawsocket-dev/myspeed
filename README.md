@@ -11,12 +11,23 @@ loaded latency.
 
 ## Quick start
 
+The image is published to the Forgejo container registry at
+`git.fiber.house/seitz/myspeed`. If the package is private you'll need to
+log in once with a Forgejo access token (Settings → Applications →
+Generate New Token, scope: `read:package`):
+
+```bash
+echo $FORGEJO_TOKEN | docker login git.fiber.house -u seitz --password-stdin
+```
+
+Then:
+
 ```bash
 mkdir -p data && sudo chown 65532:65532 data    # one-time, see note below
 docker run -d --restart unless-stopped \
   -p 8080:8080 \
   -v $PWD/data:/data \
-  ghcr.io/seitzbg/speedtest:latest
+  git.fiber.house/seitz/myspeed:latest
 ```
 
 Or with compose:

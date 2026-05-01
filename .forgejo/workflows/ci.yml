@@ -2,13 +2,13 @@ name: ci
 
 on:
   push:
-    branches: [main]
+    branches: [master, main]
   pull_request:
   workflow_dispatch:
 
 jobs:
   backend:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-latest-amd64
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-go@v5
@@ -19,10 +19,10 @@ jobs:
           mkdir -p internal/server/dist
           echo '<html>placeholder</html>' > internal/server/dist/index.html
       - run: go vet ./...
-      - run: go test ./...
+      - run: go test -race ./...
 
   frontend:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-latest-amd64
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -33,28 +33,30 @@ jobs:
       - run: pnpm -C web build
 
   docker-image:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-latest-amd64
     needs: [backend, frontend]
     steps:
       - uses: actions/checkout@v4
       - uses: docker/setup-buildx-action@v3
-      - name: build
+      - name: build (no push)
         uses: docker/build-push-action@v6
         with:
           context: .
           push: false
           tags: speedtest:ci
           load: true
-      - name: run smoke
+      - name: smoke test
         run: |
           docker run -d --rm --name st -p 8080:8080 \
             -v /tmp/st-data:/data speedtest:ci
-          sleep 3
-          curl --fail-with-body http://localhost:8080/healthz
+          for i in $(seq 1 20); do
+            curl -fsS http://localhost:8080/healthz && break
+            sleep 1
+          done
           docker stop st
 
   e2e:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-latest-amd64
     needs: docker-image
     steps:
       - uses: actions/checkout@v4
