@@ -237,3 +237,55 @@ func TestCSVExport(t *testing.T) {
 		t.Errorf("data row missing download_mbps: %q", lines[1])
 	}
 }
+
+func TestAdminTokenExposesClientIP(t *testing.T) {
+	conn := newTestDB(t)
+	cfg := Config{AdminToken: "secret123"}
+	h := New(conn, cfg)
+
+	// Seed a row; remote_addr drives client_ip.
+	body, _ := json.Marshal(map[string]any{
+		"started_at": "2026-05-01T12:00:00Z", "duration_ms": 1000,
+		"download_mbps": 1.0, "upload_mbps": 1.0, "latency_ms": 1.0, "jitter_ms": 1.0,
+	})
+	req := httptest.NewRequest("POST", "/api/results", bytes.NewReader(body))
+	req.Header.Set("Content-Type", "application/json")
+	req.RemoteAddr = "203.0.113.99:5555"
+	rec := httptest.NewRecorder()
+	h.ServeHTTP(rec, req)
+	var created map[string]any
+	_ = json.Unmarshal(rec.Body.Bytes(), &created)
+	pid := created["public_id"].(string)
+
+	// Without token → no client_ip.
+	rec = httptest.NewRecorder()
+	req = httptest.NewRequest("GET", "/api/results/"+pid, nil)
+	h.ServeHTTP(rec, req)
+	var noAdmin map[string]any
+	_ = json.Unmarshal(rec.Body.Bytes(), &noAdmin)
+	if _, present := noAdmin["client_ip"]; present {
+		t.Error("client_ip leaked without token")
+	}
+
+	// With token → client_ip present.
+	rec = httptest.NewRecorder()
+	req = httptest.NewRequest("GET", "/api/results/"+pid, nil)
+	req.Header.Set("Authorization", "Bearer secret123")
+	h.ServeHTTP(rec, req)
+	var admin map[string]any
+	_ = json.Unmarshal(rec.Body.Bytes(), &admin)
+	if admin["client_ip"] != "203.0.113.99" {
+		t.Errorf("client_ip with token: got %v, want 203.0.113.99", admin["client_ip"])
+	}
+
+	// Wrong token → no client_ip.
+	rec = httptest.NewRecorder()
+	req = httptest.NewRequest("GET", "/api/results/"+pid, nil)
+	req.Header.Set("Authorization", "Bearer wrong")
+	h.ServeHTTP(rec, req)
+	var wrong map[string]any
+	_ = json.Unmarshal(rec.Body.Bytes(), &wrong)
+	if _, present := wrong["client_ip"]; present {
+		t.Error("client_ip leaked with wrong token")
+	}
+}
