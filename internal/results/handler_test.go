@@ -110,3 +110,50 @@ func TestListResults(t *testing.T) {
 		t.Errorf("first download_mbps=%v, want 2", got.Results[0]["download_mbps"])
 	}
 }
+
+func TestGetOne(t *testing.T) {
+	conn := newTestDB(t)
+	cfg := Config{}
+	h := New(conn, cfg)
+
+	// Seed one row, capture its public_id.
+	body, _ := json.Marshal(map[string]any{
+		"started_at": "2026-05-01T12:00:00Z", "duration_ms": 1000,
+		"download_mbps": 100.0, "upload_mbps": 10.0, "latency_ms": 5.0, "jitter_ms": 1.0,
+	})
+	rec := httptest.NewRecorder()
+	req := httptest.NewRequest("POST", "/api/results", bytes.NewReader(body))
+	req.Header.Set("Content-Type", "application/json")
+	h.ServeHTTP(rec, req)
+	var created map[string]any
+	if err := json.Unmarshal(rec.Body.Bytes(), &created); err != nil {
+		t.Fatalf("seed unmarshal: %v", err)
+	}
+	pid := created["public_id"].(string)
+
+	// GET by that public_id.
+	rec = httptest.NewRecorder()
+	req = httptest.NewRequest("GET", "/api/results/"+pid, nil)
+	h.ServeHTTP(rec, req)
+	if rec.Code != 200 {
+		t.Fatalf("status=%d body=%s", rec.Code, rec.Body.String())
+	}
+	var got map[string]any
+	if err := json.Unmarshal(rec.Body.Bytes(), &got); err != nil {
+		t.Fatalf("unmarshal: %v", err)
+	}
+	if got["public_id"] != pid {
+		t.Errorf("public_id mismatch: got %v want %v", got["public_id"], pid)
+	}
+}
+
+func TestGetOne_NotFound(t *testing.T) {
+	conn := newTestDB(t)
+	h := New(conn, Config{})
+	rec := httptest.NewRecorder()
+	req := httptest.NewRequest("GET", "/api/results/nonexistent", nil)
+	h.ServeHTTP(rec, req)
+	if rec.Code != 404 {
+		t.Errorf("status=%d, want 404", rec.Code)
+	}
+}

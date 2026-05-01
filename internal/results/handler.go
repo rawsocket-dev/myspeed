@@ -3,6 +3,7 @@ package results
 import (
 	"database/sql"
 	"encoding/json"
+	"errors"
 	"net/http"
 	"strconv"
 	"strings"
@@ -148,7 +149,17 @@ func list(conn *sql.DB, cfg Config) http.Handler {
 }
 func getOne(conn *sql.DB, cfg Config) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		writeJSON(w, http.StatusNotImplemented, map[string]string{"error": "not implemented"})
+		pid := r.PathValue("public_id")
+		row, err := db.GetByPublicID(conn, pid)
+		if errors.Is(err, db.ErrNotFound) {
+			writeJSON(w, http.StatusNotFound, map[string]string{"error": "not found"})
+			return
+		}
+		if err != nil {
+			writeJSON(w, http.StatusServiceUnavailable, map[string]string{"error": "get failed: " + err.Error()})
+			return
+		}
+		writeJSON(w, http.StatusOK, toAPI(row, isAdmin(r, cfg)))
 	})
 }
 func deleteOne(conn *sql.DB) http.Handler {
