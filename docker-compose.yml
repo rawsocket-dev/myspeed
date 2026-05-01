@@ -1,0 +1,14 @@
+services:
+  speedtest:
+    build: .
+    image: speedtest:dev
+    container_name: speedtest
+    ports:
+      - "8080:8080"
+    volumes:
+      - ./data:/data
+    restart: unless-stopped
+    environment:
+      SPEEDTEST_IGNORE_FORWARDED: "false"
+      # SPEEDTEST_ADMIN_TOKEN: "set-me-to-see-client-ips"
+    # healthcheck: distroless image has no shell; rely on restart policy.
