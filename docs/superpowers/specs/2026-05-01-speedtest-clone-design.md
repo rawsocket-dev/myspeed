@@ -97,12 +97,13 @@ speedtest/
 
 | Method | Path | Purpose | Behavior |
 |---|---|---|---|
-| `GET` | `/__down?bytes=N` | Download throughput | Streams N bytes (max `SPEEDTEST_MAX_DOWN_BYTES`, default 1 GiB) using `io.CopyN` from a pre-allocated 64 KiB zero buffer. Sets `Content-Length: N`, `Cache-Control: no-store`, `Server-Timing: cf;dur=0`, permissive CORS. Returns 400 if `bytes` is non-numeric or exceeds the cap. |
+| `GET` | `/__down?bytes=N` | Download throughput | Streams N bytes (max `SPEEDTEST_MAX_DOWN_BYTES`, default 1 GiB) using `io.CopyN` from a pre-allocated 64 KiB zero buffer. Sets `Content-Length: N`, `Cache-Control: no-store`, `Server-Timing: cfRequestDuration;dur=0`, permissive CORS. Returns 400 if `bytes` is non-numeric or exceeds the cap. |
 | `POST` | `/__up` | Upload throughput | Reads body via `io.Copy(io.Discard, r.Body)` up to `SPEEDTEST_MAX_UP_BYTES` (default 1 GiB), returns `204 No Content` plus the same headers. |
-| `GET` | `/__ping` | Idle latency | `204` immediately, with `Server-Timing: cf;dur=0` so the library can subtract server-side time and compute pure network RTT. |
-| `GET` | `/__meta` | Client metadata | JSON `{"clientIp": "...", "hostname": "<server hostname>", "version": "<app version>"}`. Powers the "you / server" panel. |
+| `GET` | `/__ping` | Idle latency | `204` immediately, with `Server-Timing: cfRequestDuration;dur=0` so the library can subtract server-side time and compute pure network RTT. |
+| `GET` | `/__meta` | Client metadata (our SPA) | JSON `{"clientIp": "...", "hostname": "<server hostname>", "version": "<app version>"}`. Powers the "you / server" panel. |
+| `GET` | `/__trace` | Client metadata (cf library) | `text/plain` cf-trace format, `key=value\n` per line. Includes at minimum `ip=<client>` and `h=<server>`. Lets the unmodified `@cloudflare/speedtest` library populate its `serverInfoApiUrl` cleanly without us having to fork. |
 
-The `Server-Timing: cf;dur=X` header is the protocol contract that `@cloudflare/speedtest` reads to extract pure network latency. The `cf` token is preserved for compatibility with the unmodified library, not for branding.
+The `Server-Timing: cfRequestDuration;dur=X` header is the protocol contract that `@cloudflare/speedtest` reads to extract pure network latency. The `cfRequestDuration` metric name is the exact token the unmodified library parses; we keep it for compatibility, not for branding.
 
 CORS is permissive by default (`Access-Control-Allow-Origin: *`) — the SPA is same-origin, but permissive CORS makes the endpoints reusable from third-party tools running locally.
 
