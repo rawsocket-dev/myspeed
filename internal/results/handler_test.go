@@ -7,6 +7,7 @@ import (
 	"net/http/httptest"
 	"path/filepath"
 	"testing"
+	"time"
 
 	"github.com/seitzbg/speedtest/internal/db"
 )
@@ -61,5 +62,51 @@ func TestPostResults(t *testing.T) {
 	// client_ip MUST NOT appear in the response without admin token.
 	if _, present := got["client_ip"]; present {
 		t.Error("client_ip leaked in response without admin token")
+	}
+}
+
+func TestListResults(t *testing.T) {
+	conn := newTestDB(t)
+	cfg := Config{}
+	h := New(conn, cfg)
+
+	// Insert three rows.
+	for i := 0; i < 3; i++ {
+		body := map[string]any{
+			"started_at":    time.Now().Add(time.Duration(i) * time.Minute).Format(time.RFC3339),
+			"duration_ms":   1000,
+			"download_mbps": float64(i),
+			"upload_mbps":   1.0,
+			"latency_ms":    1.0,
+			"jitter_ms":     1.0,
+		}
+		buf, _ := json.Marshal(body)
+		req := httptest.NewRequest("POST", "/api/results", bytes.NewReader(buf))
+		req.Header.Set("Content-Type", "application/json")
+		rec := httptest.NewRecorder()
+		h.ServeHTTP(rec, req)
+		if rec.Code != 201 {
+			t.Fatalf("seed %d: %d %s", i, rec.Code, rec.Body.String())
+		}
+	}
+
+	rec := httptest.NewRecorder()
+	req := httptest.NewRequest("GET", "/api/results", nil)
+	h.ServeHTTP(rec, req)
+	if rec.Code != 200 {
+		t.Fatalf("status=%d", rec.Code)
+	}
+	var got struct {
+		Results []map[string]any `json:"results"`
+	}
+	if err := json.Unmarshal(rec.Body.Bytes(), &got); err != nil {
+		t.Fatalf("unmarshal: %v body=%s", err, rec.Body.String())
+	}
+	if len(got.Results) != 3 {
+		t.Fatalf("len=%d, want 3", len(got.Results))
+	}
+	// Newest first → DownloadMbps 2,1,0.
+	if got.Results[0]["download_mbps"].(float64) != 2 {
+		t.Errorf("first download_mbps=%v, want 2", got.Results[0]["download_mbps"])
 	}
 }

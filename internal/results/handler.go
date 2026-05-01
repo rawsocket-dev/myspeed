@@ -4,6 +4,7 @@ import (
 	"database/sql"
 	"encoding/json"
 	"net/http"
+	"strconv"
 	"strings"
 	"time"
 
@@ -113,11 +114,36 @@ func writeJSON(w http.ResponseWriter, status int, body any) {
 	_ = json.NewEncoder(w).Encode(body)
 }
 
-// Stub implementations for the routes added in subsequent tasks. These
-// return 501 until each is replaced.
 func list(conn *sql.DB, cfg Config) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		writeJSON(w, http.StatusNotImplemented, map[string]string{"error": "not implemented"})
+		params := db.ListParams{}
+		if v := r.URL.Query().Get("limit"); v != "" {
+			n, err := strconv.Atoi(v)
+			if err != nil || n <= 0 {
+				writeJSON(w, http.StatusBadRequest, map[string]string{"error": "invalid limit"})
+				return
+			}
+			params.Limit = n
+		}
+		if v := r.URL.Query().Get("since"); v != "" {
+			t, err := time.Parse(time.RFC3339, v)
+			if err != nil {
+				writeJSON(w, http.StatusBadRequest, map[string]string{"error": "invalid since (RFC3339 expected)"})
+				return
+			}
+			params.Since = t
+		}
+		rows, err := db.List(conn, params)
+		if err != nil {
+			writeJSON(w, http.StatusServiceUnavailable, map[string]string{"error": "list failed: " + err.Error()})
+			return
+		}
+		admin := isAdmin(r, cfg)
+		out := make([]map[string]any, 0, len(rows))
+		for _, row := range rows {
+			out = append(out, toAPI(row, admin))
+		}
+		writeJSON(w, http.StatusOK, map[string]any{"results": out})
 	})
 }
 func getOne(conn *sql.DB, cfg Config) http.Handler {
