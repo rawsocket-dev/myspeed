@@ -47,8 +47,7 @@ jobs:
           load: true
       - name: smoke test
         run: |
-          docker run -d --rm --name st -p 8080:8080 \
-            -v /tmp/st-data:/data speedtest:ci
+          docker run -d --rm --name st -p 8080:8080 speedtest:ci
           for i in $(seq 1 20); do
             curl -fsS http://localhost:8080/healthz && break
             sleep 1
@@ -69,9 +68,7 @@ jobs:
         run: docker build -t speedtest:ci .
       - name: start container
         run: |
-          mkdir -p /tmp/st-data
-          docker run -d --rm --name st -p 8080:8080 \
-            -v /tmp/st-data:/data speedtest:ci
+          docker run -d --rm --name st -p 8080:8080 speedtest:ci
           for i in $(seq 1 20); do
             curl -fsS http://localhost:8080/healthz && break
             sleep 1

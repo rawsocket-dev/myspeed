@@ -24,10 +24,16 @@ RUN CGO_ENABLED=0 GOOS=linux go build \
     -ldflags="-s -w -X github.com/seitzbg/speedtest/internal/server.AppVersion=${VERSION}" \
     -o /out/speedtest ./cmd/speedtest
 
+# Pre-create /data with the nonroot UID so anonymous volumes inherit the
+# right ownership. Distroless has no shell so we do this in a stage that has
+# one, then COPY --chown.
+RUN mkdir -p /out/data
+
 # Stage 3: minimal final image
 FROM gcr.io/distroless/static-debian12:nonroot
 WORKDIR /
 COPY --from=build /out/speedtest /speedtest
+COPY --from=build --chown=65532:65532 /out/data /data
 EXPOSE 8080
 VOLUME /data
 USER nonroot:nonroot
