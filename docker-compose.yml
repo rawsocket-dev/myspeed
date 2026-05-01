@@ -1,7 +1,9 @@
 services:
   speedtest:
-    build: .
-    image: speedtest:dev
+    # Pulls from GHCR by default; if `build: .` is uncommented, a local
+    # build will be tagged with this name instead.
+    image: ghcr.io/seitzbg/speedtest:latest
+    # build: .
     container_name: speedtest
     ports:
       - "8080:8080"

@@ -40,16 +40,8 @@ func New(cfg config.Config, conn *sql.DB) http.Handler {
 	// SPA / static fallback (must be last).
 	mux.Handle("/", Static())
 
-	return logging(mux)
+	return mux
 }
 
 // AppVersion can be overridden via -ldflags="-X github.com/.../server.AppVersion=v0.1.0".
 var AppVersion = "dev"
-
-// logging is a minimal access-log middleware.
-func logging(next http.Handler) http.Handler {
-	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		// Skip the noisy measurement endpoints to avoid filling logs.
-		next.ServeHTTP(w, r)
-	})
-}
