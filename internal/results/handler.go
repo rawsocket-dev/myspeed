@@ -179,6 +179,17 @@ func deleteOne(conn *sql.DB) http.Handler {
 }
 func csvExport(conn *sql.DB, cfg Config) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		writeJSON(w, http.StatusNotImplemented, map[string]string{"error": "not implemented"})
+		params := db.ListParams{Limit: 500}
+		rows, err := db.List(conn, params)
+		if err != nil {
+			writeJSON(w, http.StatusServiceUnavailable, map[string]string{"error": "list failed: " + err.Error()})
+			return
+		}
+		w.Header().Set("Content-Type", "text/csv")
+		w.Header().Set("Content-Disposition", `attachment; filename="speedtest-history.csv"`)
+		if err := writeCSV(w, rows); err != nil {
+			// Headers are already sent; we can only abort the connection.
+			return
+		}
 	})
 }

@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"net/http/httptest"
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 
@@ -197,5 +198,42 @@ func TestDeleteOne(t *testing.T) {
 	h.ServeHTTP(rec, req)
 	if rec.Code != 404 {
 		t.Errorf("second delete: status=%d, want 404", rec.Code)
+	}
+}
+
+func TestCSVExport(t *testing.T) {
+	conn := newTestDB(t)
+	h := New(conn, Config{})
+
+	body, _ := json.Marshal(map[string]any{
+		"started_at": "2026-05-01T12:00:00Z", "duration_ms": 1000,
+		"download_mbps": 100.5, "upload_mbps": 10.25, "latency_ms": 5.0, "jitter_ms": 1.0,
+		"loaded_latency_ms": 12.5,
+	})
+	rec := httptest.NewRecorder()
+	req := httptest.NewRequest("POST", "/api/results", bytes.NewReader(body))
+	req.Header.Set("Content-Type", "application/json")
+	h.ServeHTTP(rec, req)
+
+	rec = httptest.NewRecorder()
+	req = httptest.NewRequest("GET", "/api/results.csv", nil)
+	h.ServeHTTP(rec, req)
+	if rec.Code != 200 {
+		t.Fatalf("status=%d", rec.Code)
+	}
+	if ct := rec.Header().Get("Content-Type"); ct != "text/csv" {
+		t.Errorf("content-type=%q", ct)
+	}
+	csv := rec.Body.String()
+	// Header row + one data row + trailing newline.
+	lines := strings.Split(strings.TrimRight(csv, "\n"), "\n")
+	if len(lines) != 2 {
+		t.Fatalf("expected 2 lines, got %d: %q", len(lines), csv)
+	}
+	if !strings.HasPrefix(lines[0], "public_id,") {
+		t.Errorf("header missing public_id: %q", lines[0])
+	}
+	if !strings.Contains(lines[1], "100.5") {
+		t.Errorf("data row missing download_mbps: %q", lines[1])
 	}
 }
