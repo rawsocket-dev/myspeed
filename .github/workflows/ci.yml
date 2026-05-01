@@ -1,0 +1,81 @@
+name: ci
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  backend:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version: '1.25'
+      - name: prepare embed dir
+        run: |
+          mkdir -p internal/server/dist
+          echo '<html>placeholder</html>' > internal/server/dist/index.html
+      - run: go vet ./...
+      - run: go test ./...
+
+  frontend:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+      - run: corepack enable
+      - run: pnpm -C web install --frozen-lockfile
+      - run: pnpm -C web build
+
+  docker-image:
+    runs-on: ubuntu-latest
+    needs: [backend, frontend]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: docker/setup-buildx-action@v3
+      - name: build
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          push: false
+          tags: speedtest:ci
+          load: true
+      - name: run smoke
+        run: |
+          docker run -d --rm --name st -p 8080:8080 \
+            -v /tmp/st-data:/data speedtest:ci
+          sleep 3
+          curl --fail-with-body http://localhost:8080/healthz
+          docker stop st
+
+  e2e:
+    runs-on: ubuntu-latest
+    needs: docker-image
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+      - run: corepack enable
+      - uses: docker/setup-buildx-action@v3
+      - name: build image
+        run: docker build -t speedtest:ci .
+      - name: start container
+        run: |
+          mkdir -p /tmp/st-data
+          docker run -d --rm --name st -p 8080:8080 \
+            -v /tmp/st-data:/data speedtest:ci
+          for i in $(seq 1 20); do
+            curl -fsS http://localhost:8080/healthz && break
+            sleep 1
+          done
+      - run: pnpm -C tests/e2e install --frozen-lockfile
+      - run: pnpm -C tests/e2e exec playwright install --with-deps chromium
+      - run: pnpm -C tests/e2e test
+      - if: always()
+        run: docker stop st || true
