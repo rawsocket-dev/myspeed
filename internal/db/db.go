@@ -19,6 +19,10 @@ func Open(path string) (*sql.DB, error) {
 		conn.Close()
 		return nil, fmt.Errorf("ping: %w", err)
 	}
+	// SQLite is best driven through a single connection: WAL allows concurrent
+	// readers but writers serialize. Capping the pool at 1 turns BUSY errors
+	// into in-process queueing and keeps file handle count to one.
+	conn.SetMaxOpenConns(1)
 	return conn, nil
 }
 

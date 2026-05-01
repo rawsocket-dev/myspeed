@@ -94,7 +94,7 @@ func List(conn *sql.DB, p ListParams) ([]*Result, error) {
 	}
 	defer rows.Close()
 
-	var out []*Result
+	out := make([]*Result, 0)
 	for rows.Next() {
 		r, err := scanResult(rows)
 		if err != nil {
