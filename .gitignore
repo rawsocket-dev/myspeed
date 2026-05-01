@@ -1,0 +1,21 @@
+# Go
+/speedtest
+/speedtest-*
+*.test
+*.out
+
+# Node / frontend
+web/node_modules/
+web/dist/
+web/.vite/
+
+# Editor / OS
+.DS_Store
+.idea/
+.vscode/
+
+# Local data
+/data/
+*.db
+*.db-shm
+*.db-wal
