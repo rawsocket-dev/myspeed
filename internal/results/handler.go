@@ -1,6 +1,7 @@
 package results
 
 import (
+	"crypto/subtle"
 	"database/sql"
 	"encoding/json"
 	"errors"
@@ -86,7 +87,8 @@ func isAdmin(r *http.Request, cfg Config) bool {
 	if !strings.HasPrefix(auth, "Bearer ") {
 		return false
 	}
-	return strings.TrimPrefix(auth, "Bearer ") == cfg.AdminToken
+	token := strings.TrimPrefix(auth, "Bearer ")
+	return subtle.ConstantTimeCompare([]byte(token), []byte(cfg.AdminToken)) == 1
 }
 
 // toAPI maps a db.Result to its JSON shape, redacting client_ip unless admin.

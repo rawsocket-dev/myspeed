@@ -163,4 +163,23 @@ func TestDeleteByPublicID(t *testing.T) {
 	}
 }
 
+func TestInsert_PopulatesCreatedAt(t *testing.T) {
+	conn := setupDB(t)
+	r := Result{
+		PublicID:  "created-at-test",
+		StartedAt: time.Now(),
+		DurationMs: 1, ClientIP: "1.2.3.4", UserAgent: "x",
+	}
+	before := time.Now().Add(-time.Second) // SQLite truncates to seconds; pad
+	if err := Insert(conn, &r); err != nil {
+		t.Fatalf("Insert: %v", err)
+	}
+	if r.CreatedAt.IsZero() {
+		t.Fatal("CreatedAt is zero after Insert")
+	}
+	if r.CreatedAt.Before(before) {
+		t.Errorf("CreatedAt %v is before %v", r.CreatedAt, before)
+	}
+}
+
 func ptr[T any](v T) *T { return &v }

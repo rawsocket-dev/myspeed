@@ -27,24 +27,20 @@ type Result struct {
 	CreatedAt       time.Time
 }
 
-// Insert writes r and populates r.ID with the assigned rowid.
+// Insert writes r and populates r.ID and r.CreatedAt from the DB.
 func Insert(conn *sql.DB, r *Result) error {
-	res, err := conn.Exec(`
+	err := conn.QueryRow(`
 		INSERT INTO results (
 			public_id, started_at, duration_ms, download_mbps, upload_mbps,
 			latency_ms, jitter_ms, loaded_latency_ms, client_ip, user_agent
-		) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+		) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+		RETURNING id, created_at`,
 		r.PublicID, r.StartedAt, r.DurationMs, r.DownloadMbps, r.UploadMbps,
 		r.LatencyMs, r.JitterMs, r.LoadedLatencyMs, r.ClientIP, r.UserAgent,
-	)
+	).Scan(&r.ID, &r.CreatedAt)
 	if err != nil {
 		return fmt.Errorf("insert: %w", err)
 	}
-	id, err := res.LastInsertId()
-	if err != nil {
-		return fmt.Errorf("last insert id: %w", err)
-	}
-	r.ID = id
 	return nil
 }
 

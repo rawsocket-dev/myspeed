@@ -64,6 +64,11 @@ func TestPostResults(t *testing.T) {
 	if _, present := got["client_ip"]; present {
 		t.Error("client_ip leaked in response without admin token")
 	}
+
+	// created_at must be populated by the DB and round-trip through the response.
+	if ca, ok := got["created_at"].(string); !ok || ca == "" || ca == "0001-01-01T00:00:00Z" {
+		t.Errorf("created_at missing or zero in response: got=%v", got["created_at"])
+	}
 }
 
 func TestListResults(t *testing.T) {
@@ -287,5 +292,32 @@ func TestAdminTokenExposesClientIP(t *testing.T) {
 	_ = json.Unmarshal(rec.Body.Bytes(), &wrong)
 	if _, present := wrong["client_ip"]; present {
 		t.Error("client_ip leaked with wrong token")
+	}
+
+	// LIST endpoint redacts/exposes client_ip identically.
+	rec = httptest.NewRecorder()
+	req = httptest.NewRequest("GET", "/api/results", nil)
+	h.ServeHTTP(rec, req)
+	var listNoAdmin struct {
+		Results []map[string]any `json:"results"`
+	}
+	_ = json.Unmarshal(rec.Body.Bytes(), &listNoAdmin)
+	if len(listNoAdmin.Results) != 1 {
+		t.Fatalf("list len=%d", len(listNoAdmin.Results))
+	}
+	if _, present := listNoAdmin.Results[0]["client_ip"]; present {
+		t.Error("list leaked client_ip without token")
+	}
+
+	rec = httptest.NewRecorder()
+	req = httptest.NewRequest("GET", "/api/results", nil)
+	req.Header.Set("Authorization", "Bearer secret123")
+	h.ServeHTTP(rec, req)
+	var listAdmin struct {
+		Results []map[string]any `json:"results"`
+	}
+	_ = json.Unmarshal(rec.Body.Bytes(), &listAdmin)
+	if listAdmin.Results[0]["client_ip"] != "203.0.113.99" {
+		t.Errorf("list with token: client_ip=%v", listAdmin.Results[0]["client_ip"])
 	}
 }
