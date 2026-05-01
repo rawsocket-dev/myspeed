@@ -12,6 +12,7 @@ loaded latency.
 ## Quick start
 
 ```bash
+mkdir -p data && sudo chown 65532:65532 data    # one-time, see note below
 docker run -d --restart unless-stopped \
   -p 8080:8080 \
   -v $PWD/data:/data \
@@ -21,10 +22,17 @@ docker run -d --restart unless-stopped \
 Or with compose:
 
 ```bash
+mkdir -p data && sudo chown 65532:65532 data
 docker compose up -d
 ```
 
 Then open http://localhost:8080.
+
+> **Why the chown?** The image runs as the distroless `nonroot` user (UID
+> 65532) for safety. A bind-mounted `data/` directory inherits the host's
+> permissions, so it must be writable by that UID. This is a one-time setup
+> step. (You can avoid it entirely by using a named Docker volume in your
+> own compose file instead of a bind mount.)
 
 ## Configuration
 
