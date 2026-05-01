@@ -15,6 +15,9 @@ type UpConfig struct {
 // MaxBytes, returning 204. Bodies that exceed MaxBytes return 413.
 func Up(cfg UpConfig) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		// commonHeaders writes to the header map only; WriteHeader is not called
+		// until http.Error (on failure) or w.WriteHeader (on success), so the
+		// CORS/Cache-Control headers correctly carry through both paths.
 		commonHeaders(w)
 
 		body := http.MaxBytesReader(w, r.Body, cfg.MaxBytes)

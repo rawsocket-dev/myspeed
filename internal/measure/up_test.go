@@ -42,4 +42,7 @@ func TestUp_HasCFHeaders(t *testing.T) {
 	if got := rec.Header().Get("Server-Timing"); got != "cfRequestDuration;dur=0" {
 		t.Errorf("Server-Timing=%q", got)
 	}
+	if got := rec.Header().Get("Access-Control-Allow-Origin"); got != "*" {
+		t.Errorf("CORS: got %q, want *", got)
+	}
 }

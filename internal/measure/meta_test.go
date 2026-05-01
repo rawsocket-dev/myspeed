@@ -57,7 +57,7 @@ func TestTrace_CFFormat(t *testing.T) {
 		t.Errorf("content-type: got %q", ct)
 	}
 	body := rec.Body.String()
-	for _, want := range []string{"ip=192.0.2.5", "h=speed.example.local"} {
+	for _, want := range []string{"ip=192.0.2.5", "h=speed.example.local", "ver=0.1.0"} {
 		if !strings.Contains(body, want) {
 			t.Errorf("body missing %q; body=%s", want, body)
 		}

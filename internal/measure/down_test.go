@@ -58,4 +58,20 @@ func TestDown_HasCFHeaders(t *testing.T) {
 	if got := rec.Header().Get("Cache-Control"); got != "no-store" {
 		t.Errorf("Cache-Control=%q", got)
 	}
+	if got := rec.Header().Get("Access-Control-Allow-Origin"); got != "*" {
+		t.Errorf("CORS: got %q, want *", got)
+	}
+}
+
+func TestDown_400_HasCORS(t *testing.T) {
+	h := Down(DownConfig{MaxBytes: 1 << 20})
+	rec := httptest.NewRecorder()
+	req := httptest.NewRequest("GET", "/__down", nil) // no bytes param
+	h.ServeHTTP(rec, req)
+	if rec.Code != 400 {
+		t.Fatalf("status=%d, want 400", rec.Code)
+	}
+	if got := rec.Header().Get("Access-Control-Allow-Origin"); got != "*" {
+		t.Errorf("CORS on 400: got %q, want *", got)
+	}
 }
