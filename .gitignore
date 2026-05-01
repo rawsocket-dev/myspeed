@@ -19,3 +19,13 @@ web/.vite/
 *.db
 *.db-shm
 *.db-wal
+
+# Embed dir: keep placeholder index.html, ignore everything else (real build output)
+internal/server/dist/assets/
+internal/server/dist/*.js
+internal/server/dist/*.css
+internal/server/dist/*.map
+internal/server/dist/*.svg
+internal/server/dist/*.png
+internal/server/dist/*.ico
+internal/server/dist/*.woff*
