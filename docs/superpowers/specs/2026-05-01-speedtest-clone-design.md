@@ -80,10 +80,10 @@ speedtest/
 │   │   ├── routes/{Home,Result}.tsx   # /, /r/:public_id
 │   │   ├── lib/speedtest.ts           # @cloudflare/speedtest wrapper
 │   │   └── api.ts                     # fetch helpers for /api/results
+│   ├── dist/                          # build output, embedded by Go (gitignored)
 │   ├── index.html
 │   ├── vite.config.ts
 │   └── package.json
-├── web/dist/                          # build output, embedded by Go
 ├── Dockerfile
 ├── docker-compose.yml                 # convenience example
 ├── README.md
@@ -124,7 +124,7 @@ CORS is permissive by default (`Access-Control-Allow-Origin: *`) — the SPA is 
 For both the `/__meta` response and the `client_ip` column on stored results, the server resolves the client IP as follows:
 
 1. If `SPEEDTEST_IGNORE_FORWARDED=true`, use `r.RemoteAddr` only.
-2. Otherwise, if `X-Forwarded-For` is present, parse it and take the **leftmost** entry (per RFC 7239 — proxies append, so leftmost is the original client).
+2. Otherwise, if `X-Forwarded-For` is present, parse it and take the **leftmost** entry (the established XFF convention — proxies append, so leftmost is the original client).
 3. Otherwise, fall back to `r.RemoteAddr`.
 
 This matches the typical self-hosted deployment (behind Caddy/Traefik/nginx in a homelab) while providing a one-flag escape hatch for the rare case of direct internet exposure where header spoofing matters.
@@ -246,5 +246,5 @@ services:
 
 - `@cloudflare/speedtest` — https://github.com/cloudflare/speedtest (MIT)
 - speed.cloudflare.com — reference UI
-- RFC 7239 (Forwarded HTTP extension) — leftmost-wins semantics for `X-Forwarded-For`
+- RFC 7239 (Forwarded HTTP extension) — companion to the `X-Forwarded-For` convention used here
 - UUIDv7 — draft-ietf-uuidrev-rfc4122bis
