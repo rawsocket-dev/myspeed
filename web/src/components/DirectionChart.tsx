@@ -1,6 +1,7 @@
 import { useEffect, useRef } from 'react';
 import uPlot, { type AlignedData, type Options } from 'uplot';
 import type { LiveSample, Direction } from '../lib/speedtest';
+import { formatScale } from '../lib/format';
 
 type Props = {
   /** All samples; this component filters to its own direction. */
@@ -51,8 +52,15 @@ export default function DirectionChart({ samples, direction, active, peak }: Pro
         y: { auto: true },
       },
       axes: [
+        // x: kept default-ish; we don't show numeric x labels in this view.
         { stroke: '#94a3b8', grid: { stroke: '#1e293b' } },
-        { stroke: '#94a3b8', grid: { stroke: '#1e293b' } },
+        // y: monospaced labels via formatScale ("250", "500", "1k", "2.5k").
+        {
+          stroke: '#94a3b8',
+          grid: { stroke: '#1e293b' },
+          font: '8px ui-monospace, Menlo, monospace',
+          values: (_u, vals) => vals.map((v) => formatScale(v)),
+        },
       ],
       series: [
         {}, // x
