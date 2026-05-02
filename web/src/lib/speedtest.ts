@@ -101,6 +101,15 @@ function runEngine(
       downloadApiUrl: '/__down',
       uploadApiUrl: '/__up',
       measureDownloadLoadedLatency: true,
+      // The library computes per-packet latency as
+      //   max(0.01, ttfb - (serverTime || estimatedServerTime))
+      // and reads serverTime from `Server-Timing: cfRequestDuration;dur=X`.
+      // Our backend reports dur=0, which JS treats as falsy, so the
+      // expression falls through to estimatedServerTime — and the library
+      // default is 10 ms. On wifi/LAN that subtracts more than the real
+      // TTFB and pins every sample to the 0.01 ms floor (and jitter to 0).
+      // We hold our endpoints to ~0 server time, so 0 here is honest.
+      estimatedServerTime: 0,
       measurements,
     });
 
