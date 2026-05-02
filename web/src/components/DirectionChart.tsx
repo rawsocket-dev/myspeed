@@ -17,15 +17,23 @@ type Props = {
 const VARIANT = {
   down: {
     label: 'Download',
-    stroke: '#38bdf8',
-    fillTop: 'rgba(56, 189, 248, 0.18)',
-    fillBottom: 'rgba(56, 189, 248, 0)',
+    accent: '#38bdf8',
+    strokeStops: ['#38bdf8', '#a855f7'] as const,
+    fillStops: [
+      'rgba(168, 85, 247, 0.22)',
+      'rgba(56, 189, 248, 0.14)',
+      'rgba(56, 189, 248, 0)',
+    ] as const,
   },
   up: {
     label: 'Upload',
-    stroke: '#a78bfa',
-    fillTop: 'rgba(167, 139, 250, 0.18)',
-    fillBottom: 'rgba(167, 139, 250, 0)',
+    accent: '#a78bfa',
+    strokeStops: ['#a78bfa', '#f472b6'] as const,
+    fillStops: [
+      'rgba(244, 114, 182, 0.22)',
+      'rgba(167, 139, 250, 0.14)',
+      'rgba(167, 139, 250, 0)',
+    ] as const,
   },
 } as const;
 
@@ -66,15 +74,28 @@ export default function DirectionChart({ samples, direction, active, peak }: Pro
         {}, // x
         {
           label: v.label,
-          stroke: v.stroke,
+          // Horizontal gradient across the chart's plot area, matching the gauge
+          // variant gradient. Returned per draw because the bbox shifts on resize.
+          stroke: (u) => {
+            const ctx = u.ctx;
+            const left = u.bbox.left;
+            const right = u.bbox.left + u.bbox.width;
+            const grad = ctx.createLinearGradient(left, 0, right, 0);
+            grad.addColorStop(0, v.strokeStops[0]);
+            grad.addColorStop(1, v.strokeStops[1]);
+            return grad;
+          },
           width: 2,
+          // Vertical three-stop fill underneath the line — picks up both gauge
+          // gradient colors with a fade to transparent.
           fill: (u) => {
             const ctx = u.ctx;
             const top = u.bbox.top;
             const bot = u.bbox.top + u.bbox.height;
             const grad = ctx.createLinearGradient(0, top, 0, bot);
-            grad.addColorStop(0, v.fillTop);
-            grad.addColorStop(1, v.fillBottom);
+            grad.addColorStop(0, v.fillStops[0]);
+            grad.addColorStop(0.5, v.fillStops[1]);
+            grad.addColorStop(1, v.fillStops[2]);
             return grad;
           },
           spanGaps: false,
@@ -139,14 +160,14 @@ export default function DirectionChart({ samples, direction, active, peak }: Pro
       <div className="flex items-center gap-2 mb-1 px-1">
         <span
           className="text-[9px] uppercase tracking-[0.2em]"
-          style={{ color: v.stroke }}
+          style={{ color: v.accent }}
         >
           {v.label}
         </span>
         {active && (
           <span
             className="text-[10px] animate-pulse"
-            style={{ color: v.stroke }}
+            style={{ color: v.accent }}
             aria-hidden
           >
             ●
