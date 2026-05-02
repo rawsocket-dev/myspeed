@@ -47,12 +47,14 @@ function readCursorPixels(
   plot: uPlot,
   t: number,
   mbps: number,
-): { x: number; y: number; mbps: number; bottom: number } {
+): { x: number; y: number; mbps: number; left: number; right: number; bottom: number } {
   const dpr = window.devicePixelRatio || 1;
   return {
     x: plot.valToPos(t, 'x', true) / dpr,
     y: plot.valToPos(mbps, 'y', true) / dpr,
     mbps,
+    left: plot.bbox.left / dpr,
+    right: (plot.bbox.left + plot.bbox.width) / dpr,
     bottom: (plot.bbox.top + plot.bbox.height) / dpr,
   };
 }
@@ -61,7 +63,9 @@ export default function DirectionChart({ samples, direction, active, peak }: Pro
   const containerRef = useRef<HTMLDivElement>(null);
   const plotRef = useRef<uPlot | null>(null);
   const peakRef = useRef(peak);
-  const [cursor, setCursor] = useState<{ x: number; y: number; mbps: number; bottom: number } | null>(null);
+  const [cursor, setCursor] = useState<
+    { x: number; y: number; mbps: number; left: number; right: number; bottom: number } | null
+  >(null);
   // Latest in-direction sample's data values (NOT pixel coords). Held in a
   // ref so the resize listener can re-derive pixel positions without needing
   // to re-register on every sample push.
@@ -272,11 +276,25 @@ export default function DirectionChart({ samples, direction, active, peak }: Pro
               style={{ filter: `drop-shadow(0 0 4px ${v.accent})` }}
             />
             {/* Current-Mbps text floating above the dot, with a dark stroke
-                so it stays readable when it crosses the line/fill. */}
+                so it stays readable when it crosses the line/fill. The
+                anchor flips near the plot edges so the label stays inside
+                the chart area instead of spilling past the right padding. */}
             <text
-              x={cursor.x}
+              x={
+                cursor.x > cursor.right - 16
+                  ? cursor.right - 2
+                  : cursor.x < cursor.left + 16
+                    ? cursor.left + 2
+                    : cursor.x
+              }
               y={cursor.y - 8}
-              textAnchor="middle"
+              textAnchor={
+                cursor.x > cursor.right - 16
+                  ? 'end'
+                  : cursor.x < cursor.left + 16
+                    ? 'start'
+                    : 'middle'
+              }
               fontSize={9}
               fontFamily="ui-monospace, Menlo, monospace"
               fontWeight={600}
