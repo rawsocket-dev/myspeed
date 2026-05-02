@@ -150,6 +150,12 @@ function useTweenedAngle(target: number): number {
     lastT.current = performance.now();
 
     const tick = (now: number) => {
+      if (reduceMotionRef.current) {
+        displayedRef.current = targetRef.current;
+        setDisplayed(targetRef.current);
+        rafRef.current = null;
+        return;
+      }
       const dt = Math.max(0, now - lastT.current);
       lastT.current = now;
       const alpha = 1 - Math.exp(-dt / tau);
