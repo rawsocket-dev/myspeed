@@ -33,6 +33,12 @@ function toMbps(bps: number | undefined): number {
 export function run(opts: RunOptions): Promise<FinalResults> {
   return new Promise((resolve, reject) => {
     const start = Date.now();
+    // Defense-in-depth: Promise.resolve is already idempotent, but the
+    // @cloudflare/speedtest engine has been observed to invoke onFinish
+    // more than once over loopback (effectively-infinite bandwidth in CI).
+    // Pinning a `done` flag also stops onResultsChange callbacks from
+    // doing extra work after the test is over.
+    let done = false;
     const engine = new SpeedTest({
       autoStart: false,
       downloadApiUrl: '/__down',
@@ -54,6 +60,7 @@ export function run(opts: RunOptions): Promise<FinalResults> {
     });
 
     engine.onResultsChange = ({ type }) => {
+      if (done) return;
       opts.onPhase(type);
       // Sample whichever direction is currently producing data.
       const r = engine.results as Results;
@@ -63,9 +70,15 @@ export function run(opts: RunOptions): Promise<FinalResults> {
       opts.onSample({ t: Date.now() - start, mbps });
     };
 
-    engine.onError = (_err: string) => reject(new Error(_err));
+    engine.onError = (_err: string) => {
+      if (done) return;
+      done = true;
+      reject(new Error(_err));
+    };
 
     engine.onFinish = (r) => {
+      if (done) return;
+      done = true;
       resolve({
         download_mbps: toMbps(r.getDownloadBandwidth()),
         upload_mbps: toMbps(r.getUploadBandwidth()),

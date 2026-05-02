@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import StatCards from '../components/StatCards';
 import Gauge from '../components/Gauge';
 import LiveChart from '../components/LiveChart';
@@ -18,12 +18,19 @@ export default function Home() {
   const [state, setState] = useState<State>({ kind: 'idle' });
   const [meta, setMeta] = useState<Meta | null>(null);
   const [historyKey, setHistoryKey] = useState(0);
+  // Re-entry guard: state.kind transitions from idle to running synchronously
+  // when onStart is called, but the disabled prop on the button only takes
+  // effect after the next render commit. A useRef gives us a synchronous
+  // mutex that blocks concurrent invocations regardless of render timing.
+  const inFlightRef = useRef(false);
 
   useEffect(() => {
     fetchMeta().then(setMeta).catch(() => {});
   }, []);
 
   async function onStart() {
+    if (inFlightRef.current) return;
+    inFlightRef.current = true;
     const samples: LiveSample[] = [];
     const partial: Partial<FinalResults> = {};
     setState({ kind: 'running', phase: 'starting', samples, partial });
@@ -56,6 +63,8 @@ export default function Home() {
       setHistoryKey((k) => k + 1);
     } catch (e: any) {
       setState({ kind: 'error', message: String(e?.message ?? e) });
+    } finally {
+      inFlightRef.current = false;
     }
   }
 

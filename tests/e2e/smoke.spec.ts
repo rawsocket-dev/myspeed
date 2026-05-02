@@ -16,11 +16,10 @@ test('runs a speed test and records history', async ({ page }) => {
   // Share link appears.
   await expect(page.getByText(/share:/i)).toBeVisible();
 
-  // History panel has at least one row showing this test. We use >= 1
-  // rather than == 1 because the @cloudflare/speedtest engine running
-  // over loopback (CI environment) sometimes records multiple results
-  // per click — the semantic check we care about is "history populated",
-  // not "exactly one row".
-  const dataRows = page.locator('table tbody tr');
-  await expect(dataRows.first()).toBeVisible();
+  // Exactly one history row should appear: header + 1 data row.
+  // Previously we saw multi-post over loopback; the inFlightRef guard in
+  // Home.tsx and the `done` flag in lib/speedtest.ts now make onStart
+  // and onFinish strictly one-shot per click.
+  const historyRows = page.locator('table tr');
+  await expect(historyRows).toHaveCount(2);
 });
