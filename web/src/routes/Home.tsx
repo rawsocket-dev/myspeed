@@ -98,16 +98,21 @@ export default function Home() {
 
   const samples = state.kind === 'running' || state.kind === 'done' ? state.samples : [];
 
-  // Derive per-direction live values from the sample stream.
+  // Derive per-direction live values, peaks, and active direction from
+  // the sample stream.
   let currentDown = 0;
   let currentUp = 0;
+  let peakDown = 0;
+  let peakUp = 0;
   let activeDirection: 'down' | 'up' | null = null;
   for (const s of samples) {
     if (s.direction === 'down') {
       currentDown = s.mbps;
+      if (s.mbps > peakDown) peakDown = s.mbps;
       activeDirection = 'down';
     } else if (s.direction === 'up') {
       currentUp = s.mbps;
+      if (s.mbps > peakUp) peakUp = s.mbps;
       activeDirection = 'up';
     }
   }
@@ -115,11 +120,17 @@ export default function Home() {
   if (state.kind === 'done') {
     currentDown = state.final.download_mbps;
     currentUp = state.final.upload_mbps;
+    // The final value is, by construction, the run's headline number for
+    // that direction — promote it into the peak so the marker doesn't sit
+    // below the displayed value due to coarse sample timing.
+    peakDown = Math.max(peakDown, state.final.download_mbps);
+    peakUp = Math.max(peakUp, state.final.upload_mbps);
     activeDirection = null;
   }
-  // Auto-scale the gauge max so even 10G+ links don't peg it.
-  const seenMax = Math.max(currentDown, currentUp, 100);
-  const gaugeMax = niceMax(seenMax);
+  // Auto-scale each gauge max independently so a 50 Mbps upload isn't
+  // dwarfed by a 10 Gbps download.
+  const gaugeMaxDown = niceMax(Math.max(currentDown, peakDown, 100));
+  const gaugeMaxUp = niceMax(Math.max(currentUp, peakUp, 100));
 
   return (
     <div className="max-w-4xl mx-auto p-6 space-y-6">
@@ -146,16 +157,16 @@ export default function Home() {
         <div className="grid grid-cols-2 gap-8 w-full">
           <Gauge
             value={currentDown}
-            peak={0}
-            max={gaugeMax}
+            peak={peakDown}
+            max={gaugeMaxDown}
             label="Download"
             active={activeDirection === 'down'}
             variant="down"
           />
           <Gauge
             value={currentUp}
-            peak={0}
-            max={gaugeMax}
+            peak={peakUp}
+            max={gaugeMaxUp}
             label="Upload"
             active={activeDirection === 'up'}
             variant="up"
