@@ -251,28 +251,30 @@ export default function DirectionChart({ samples, direction, active, peak }: Pro
       </div>
       <div className="relative w-full">
         <div ref={containerRef} className="w-full" />
-        {cursor && (
+        {cursor && (() => {
+          // Clamp the dot's cx so its 3.6 px peak pulse radius plus the
+          // 4 px drop-shadow halo never spill past the plot edges. The
+          // "now" vertical line uses the same clamped x so the dot and
+          // line stay aligned even at the rightmost data point.
+          const dotX = Math.max(cursor.left + 8, Math.min(cursor.x, cursor.right - 8));
+          return (
           <svg
             className="absolute inset-0 pointer-events-none overflow-visible"
             aria-hidden
           >
-            {/* Vertical "now" dashed line from cursor down to the chart bottom. */}
+            {/* Vertical "now" dashed line from the cursor down to the chart bottom. */}
             <line
-              x1={cursor.x}
+              x1={dotX}
               y1={cursor.y}
-              x2={cursor.x}
+              x2={dotX}
               y2={cursor.bottom - 2}
               stroke="rgba(248, 250, 252, 0.18)"
               strokeWidth={1}
               strokeDasharray="2 3"
             />
-            {/* Glowing pulsing cursor dot. CSS keyframe lands in Task 7. */}
-            {/* Clamp the dot's cx so its 3.6 px peak radius (from the pulse
-                keyframe) plus the 4 px drop-shadow halo never spill past
-                the plot edges. The "now" vertical line uses the raw
-                cursor.x so it still anchors precisely on the data point. */}
+            {/* Glowing pulsing cursor dot. */}
             <circle
-              cx={Math.max(cursor.left + 8, Math.min(cursor.x, cursor.right - 8))}
+              cx={dotX}
               cy={cursor.y}
               r={3.5}
               className="chart-cursor"
@@ -310,7 +312,8 @@ export default function DirectionChart({ samples, direction, active, peak }: Pro
               {formatMbps(cursor.mbps)}
             </text>
           </svg>
-        )}
+          );
+        })()}
       </div>
     </div>
   );
