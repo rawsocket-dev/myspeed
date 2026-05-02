@@ -65,7 +65,7 @@ export default function History({ refreshKey }: { refreshKey: number }) {
           {filter === 'mine' ? 'No tests run from this browser yet.' : 'No tests recorded yet.'}
         </div>
       ) : (
-        <table className="w-full text-sm">
+        <table data-testid="history-table" className="w-full text-sm">
           <thead className="text-slate-400 text-xs uppercase">
             <tr>
               <th className="text-left py-1">When</th>
