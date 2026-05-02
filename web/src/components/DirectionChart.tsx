@@ -9,6 +9,8 @@ type Props = {
   direction: Exclude<Direction, 'none'>;
   /** Whether this direction is currently being measured (drives the header dot). */
   active: boolean;
+  /** Run-peak Mbps for this direction; 0 hides the peak line. */
+  peak: number;
 };
 
 const VARIANT = {
@@ -26,7 +28,10 @@ const VARIANT = {
   },
 } as const;
 
-export default function DirectionChart({ samples, direction, active }: Props) {
+export default function DirectionChart({ samples, direction, active, peak }: Props) {
+  // Consumed in Task 5 (peak horizontal line); referenced here so the build
+  // doesn't trip on `noUnusedParameters` between tasks.
+  void peak;
   const containerRef = useRef<HTMLDivElement>(null);
   const plotRef = useRef<uPlot | null>(null);
   const v = VARIANT[direction];

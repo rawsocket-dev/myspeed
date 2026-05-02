@@ -180,11 +180,13 @@ export default function Home() {
             samples={samples}
             direction="down"
             active={activeDirection === 'down'}
+            peak={peakDown}
           />
           <DirectionChart
             samples={samples}
             direction="up"
             active={activeDirection === 'up'}
+            peak={peakUp}
           />
         </div>
       </div>
