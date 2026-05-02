@@ -34,6 +34,9 @@ export default function DirectionChart({ samples, direction, active }: Props) {
   // Initialize once.
   useEffect(() => {
     if (!containerRef.current) return;
+    const shadowColor = direction === 'down'
+      ? 'rgba(56, 189, 248, 0.7)'
+      : 'rgba(167, 139, 250, 0.7)';
     const opts: Options = {
       width: containerRef.current.clientWidth,
       height: 160,
@@ -65,6 +68,21 @@ export default function DirectionChart({ samples, direction, active }: Props) {
         },
       ],
       legend: { show: false },
+      hooks: {
+        drawSeries: [
+          (u, sIdx) => {
+            if (sIdx !== 1) return;
+            u.ctx.shadowColor = shadowColor;
+            u.ctx.shadowBlur = 6;
+          },
+        ],
+        draw: [
+          (u) => {
+            u.ctx.shadowColor = 'transparent';
+            u.ctx.shadowBlur = 0;
+          },
+        ],
+      },
     };
     plotRef.current = new uPlot(opts, [[], []], containerRef.current);
 
