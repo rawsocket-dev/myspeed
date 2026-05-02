@@ -146,23 +146,39 @@ export default function DirectionChart({ samples, direction, active, peak }: Pro
       return fillCache.g;
     };
     const splinePath = uPlot.paths.spline!();
+    const axisLabelFont = '9px ui-monospace, Menlo, monospace';
     const opts: Options = {
       width: containerRef.current.clientWidth,
-      height: 160,
-      padding: [8, 12, 8, 8],
+      height: 184,
+      padding: [8, 12, 4, 4],
       scales: {
         x: { time: false },
         y: { auto: true },
       },
       axes: [
-        // x: kept default-ish; we don't show numeric x labels in this view.
-        { stroke: '#94a3b8', grid: { stroke: '#1e293b' } },
-        // y: monospaced labels via formatScale ("250", "500", "1k", "2.5k").
+        // x: integer-second ticks plus a "Seconds" label so the time axis
+        // reads cleanly without each tick carrying a redundant suffix.
+        {
+          stroke: '#94a3b8',
+          grid: { stroke: '#1e293b' },
+          font: '8px ui-monospace, Menlo, monospace',
+          values: (_u, vals) => vals.map((v) => Math.round(v).toString()),
+          label: 'Seconds',
+          labelSize: 16,
+          labelFont: axisLabelFont,
+          labelGap: 1,
+        },
+        // y: monospaced labels via formatScale ("250", "500", "1k", "2.5k")
+        // with a rotated "Mbps" unit label.
         {
           stroke: '#94a3b8',
           grid: { stroke: '#1e293b' },
           font: '8px ui-monospace, Menlo, monospace',
           values: (_u, vals) => vals.map((v) => formatScale(v)),
+          label: 'Mbps',
+          labelSize: 16,
+          labelFont: axisLabelFont,
+          labelGap: 1,
         },
       ],
       series: [
@@ -223,7 +239,7 @@ export default function DirectionChart({ samples, direction, active, peak }: Pro
 
     const onResize = () => {
       if (!plotRef.current || !containerRef.current) return;
-      plotRef.current.setSize({ width: containerRef.current.clientWidth, height: 160 });
+      plotRef.current.setSize({ width: containerRef.current.clientWidth, height: 184 });
       // Re-derive the cursor's pixel position against the new bbox. Reads
       // data values from cursorDataRef so this listener doesn't need to be
       // re-registered when samples change.

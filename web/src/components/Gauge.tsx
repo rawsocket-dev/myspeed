@@ -345,7 +345,7 @@ export default function Gauge({ value, peak, max, label, active, variant }: Prop
           letterSpacing={2}
           fill="#64748b"
         >
-          MBPS
+          Mbps
         </text>
 
         {/* Peak readout (only when peak > 0) */}
