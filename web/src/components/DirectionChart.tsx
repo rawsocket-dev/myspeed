@@ -85,12 +85,17 @@ export default function DirectionChart({ samples, direction, active }: Props) {
   // off-direction samples become null so uPlot leaves the appropriate gap.
   useEffect(() => {
     if (!plotRef.current) return;
+    // Rebuilds both arrays each render. Fine at the expected ≤200 samples/run;
+    // TODO: if sample throughput climbs, append to existing arrays instead of
+    // rebuilding (track a length ref and splice the tail).
     const xs: number[] = [];
     const ys: (number | null)[] = [];
     for (const s of samples) {
       xs.push(s.t / 1000);
       ys.push(s.direction === direction ? s.mbps : null);
     }
+    // uPlot's AlignedData type is narrower than its runtime contract;
+    // nulls are valid gap markers for off-direction samples.
     plotRef.current.setData([xs, ys] as AlignedData);
   }, [samples, direction]);
 
