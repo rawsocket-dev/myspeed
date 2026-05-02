@@ -1,7 +1,7 @@
 import { useEffect, useRef } from 'react';
 import uPlot, { type AlignedData, type Options } from 'uplot';
 import type { LiveSample, Direction } from '../lib/speedtest';
-import { formatScale } from '../lib/format';
+import { formatMbps, formatScale } from '../lib/format';
 
 type Props = {
   /** All samples; this component filters to its own direction. */
@@ -38,12 +38,15 @@ const VARIANT = {
 } as const;
 
 export default function DirectionChart({ samples, direction, active, peak }: Props) {
-  // Consumed in Task 5 (peak horizontal line); referenced here so the build
-  // doesn't trip on `noUnusedParameters` between tasks.
-  void peak;
   const containerRef = useRef<HTMLDivElement>(null);
   const plotRef = useRef<uPlot | null>(null);
+  const peakRef = useRef(peak);
   const v = VARIANT[direction];
+
+  useEffect(() => {
+    peakRef.current = peak;
+    plotRef.current?.redraw();
+  }, [peak]);
 
   // Initialize once.
   useEffect(() => {
@@ -112,12 +115,36 @@ export default function DirectionChart({ samples, direction, active, peak }: Pro
             u.ctx.shadowBlur = 6;
           },
         ],
-        // Reset on the post-draw hook so the shadow doesn't bleed into other
-        // canvas operations or persist into the next frame's axis pass.
         draw: [
+          // 1. Reset the canvas shadow so the peak line and any later painters
+          //    aren't glowing.
           (u) => {
             u.ctx.shadowColor = 'transparent';
             u.ctx.shadowBlur = 0;
+          },
+          // 2. Peak line + amber "PEAK <value>" tag. Hidden when peak <= 0.
+          (u) => {
+            const p = peakRef.current;
+            if (p <= 0) return;
+            const y = u.valToPos(p, 'y', true);
+            const left = u.bbox.left;
+            const right = u.bbox.left + u.bbox.width;
+            const ctx = u.ctx;
+            ctx.save();
+            ctx.strokeStyle = 'rgba(245, 158, 11, 0.7)';
+            ctx.lineWidth = 1.25;
+            ctx.setLineDash([3, 3]);
+            ctx.beginPath();
+            ctx.moveTo(left, y);
+            ctx.lineTo(right, y);
+            ctx.stroke();
+            ctx.setLineDash([]);
+            ctx.fillStyle = 'rgba(245, 158, 11, 0.85)';
+            ctx.font = '8px ui-monospace, Menlo, monospace';
+            ctx.textAlign = 'right';
+            ctx.textBaseline = 'bottom';
+            ctx.fillText(`PEAK ${formatMbps(p)}`, right - 2, y - 2);
+            ctx.restore();
           },
         ],
       },
