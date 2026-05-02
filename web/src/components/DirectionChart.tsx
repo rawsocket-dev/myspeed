@@ -240,7 +240,7 @@ export default function DirectionChart({ samples, direction, active, peak }: Pro
         </span>
         {active && (
           <span
-            className="text-[10px] animate-pulse"
+            className="text-[10px] motion-safe:animate-pulse"
             style={{ color: v.accent }}
             aria-hidden
           >
