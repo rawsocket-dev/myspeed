@@ -139,8 +139,7 @@ export default function Home() {
           <h1 className="text-3xl font-semibold">speedtest</h1>
           {meta && (
             <p className="text-sm text-slate-400">
-              Testing from <span className="font-mono">{meta.clientIp}</span> against{' '}
-              <span className="font-mono">{meta.hostname}</span>
+              Testing from <span className="font-mono">{meta.clientIp}</span>
             </p>
           )}
         </div>
