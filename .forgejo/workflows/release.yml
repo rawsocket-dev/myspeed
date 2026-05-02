@@ -5,6 +5,12 @@ on:
     branches: [master, main]
     tags: ['v*']
   workflow_dispatch:
+  # Monthly rebuild on the 3rd at 06:00 UTC. DB-IP publishes the new
+  # month's free ASN MMDB on the 1st; a 2-day buffer guarantees the
+  # current file is up before the Dockerfile's stage-0 fetch tries it.
+  # Keeps the embedded ASN→ISP mapping fresh without manual intervention.
+  schedule:
+    - cron: '0 6 3 * *'
 
 jobs:
   publish:
