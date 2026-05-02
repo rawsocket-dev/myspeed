@@ -5,3 +5,35 @@
 @tailwind utilities;
 
 html, body, #root { height: 100%; }
+
+/* Gauge motion. The arc and hub use data-active="true" to opt in. */
+@keyframes gauge-arc-breathe {
+  0%, 100% {
+    filter:
+      drop-shadow(0 0 4px var(--gauge-glow, #38bdf8))
+      drop-shadow(0 0 8px rgba(56, 189, 248, 0.3));
+  }
+  50% {
+    filter:
+      drop-shadow(0 0 8px var(--gauge-glow, #38bdf8))
+      drop-shadow(0 0 18px rgba(56, 189, 248, 0.6));
+  }
+}
+@keyframes gauge-hub-pulse {
+  0%, 100% { opacity: 0.55; r: 2; }
+  50%      { opacity: 1;    r: 3.5; }
+}
+
+[data-gauge-arc][data-active="true"] {
+  animation: gauge-arc-breathe 2.4s ease-in-out infinite;
+}
+[data-gauge-hub][data-active="true"] {
+  animation: gauge-hub-pulse 1.6s ease-in-out infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  [data-gauge-arc][data-active="true"],
+  [data-gauge-hub][data-active="true"] {
+    animation: none;
+  }
+}

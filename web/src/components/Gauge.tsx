@@ -2,6 +2,7 @@
 // gradient active arc, needle, center hub, and text labels. Pure SVG. Motion
 // (breathing glow, pulse dot, smooth needle tween, prefers-reduced-motion)
 // is added in later tasks.
+import type React from 'react';
 
 // Aligns with `Direction` from speedtest.ts — same vocabulary, no extra
 // translation in Home.tsx.
@@ -207,11 +208,19 @@ export default function Gauge({ value, peak, max, label, active, variant }: Prop
           );
         })()}
 
-        {/* Active arc (gradient) — wrapped so animations can target the group */}
+        {/* Active arc (gradient) — animated via [data-gauge-arc][data-active] */}
         <g
           data-gauge-arc
           data-active={active ? 'true' : 'false'}
-          style={{ filter: 'drop-shadow(0 0 6px ' + v.gradStart + ') drop-shadow(0 0 12px rgba(56,189,248,0.4))' }}
+          style={
+            {
+              // Static fallback shadow when the animation is disabled (prefers-reduced-motion).
+              // Uses v.gradStart so the upload variant doesn't pick up a cyan halo.
+              filter: `drop-shadow(0 0 6px ${v.gradStart}) drop-shadow(0 0 12px ${v.gradStart}66)`,
+              // Picked up by the keyframe to color the breathing glow per variant.
+              ['--gauge-glow' as any]: v.gradStart,
+            } as React.CSSProperties
+          }
         >
           <path
             d={arcPath}
