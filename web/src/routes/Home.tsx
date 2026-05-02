@@ -191,7 +191,10 @@ export default function Home() {
         </div>
       </div>
 
-      <StatCards stats={liveStats} />
+      <StatCards
+        stats={liveStats}
+        latencyPoints={state.kind === 'done' ? state.final.latency_points : undefined}
+      />
 
       {state.kind === 'done' && <ShareLink publicId={state.publicId} />}
       {state.kind === 'error' && (
