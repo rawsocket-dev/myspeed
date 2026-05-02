@@ -146,17 +146,19 @@ export default function Home() {
         <div className="grid grid-cols-2 gap-8 w-full">
           <Gauge
             value={currentDown}
+            peak={0}
             max={gaugeMax}
             label="Download"
-            color="#38bdf8"
             active={activeDirection === 'down'}
+            variant="down"
           />
           <Gauge
             value={currentUp}
+            peak={0}
             max={gaugeMax}
             label="Upload"
-            color="#a78bfa"
             active={activeDirection === 'up'}
+            variant="up"
           />
         </div>
         <div className="w-full">
