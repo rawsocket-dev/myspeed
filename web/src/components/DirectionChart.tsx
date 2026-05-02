@@ -70,12 +70,45 @@ export default function DirectionChart({ samples, direction, active, peak }: Pro
   // ref so the resize listener can re-derive pixel positions without needing
   // to re-register on every sample push.
   const cursorDataRef = useRef<{ t: number; mbps: number } | null>(null);
+  // Latest samples ref. The throttled flush reads from this so the timer
+  // callback always sees the freshest data, not the closure capture from
+  // when it was scheduled.
+  const samplesRef = useRef(samples);
+  samplesRef.current = samples;
+  // Mobile detection for the setData throttle. Tracked via a media query
+  // listener so DevTools toggle / orientation change updates the flag.
+  const isMobileRef = useRef(false);
+  // Pending throttled flush bookkeeping.
+  const flushTimerRef = useRef<number | null>(null);
+  const lastFlushRef = useRef(0);
   const v = VARIANT[direction];
 
   useEffect(() => {
     peakRef.current = peak;
     plotRef.current?.redraw();
   }, [peak]);
+
+  // Track viewport size so we can throttle setData on mobile only.
+  useEffect(() => {
+    const m = window.matchMedia('(max-width: 639px)');
+    isMobileRef.current = m.matches;
+    const onChange = () => {
+      isMobileRef.current = m.matches;
+    };
+    m.addEventListener('change', onChange);
+    return () => m.removeEventListener('change', onChange);
+  }, []);
+
+  // Cancel any scheduled flush on unmount so stale timers don't fire after
+  // the plot is destroyed.
+  useEffect(() => {
+    return () => {
+      if (flushTimerRef.current != null) {
+        clearTimeout(flushTimerRef.current);
+        flushTimerRef.current = null;
+      }
+    };
+  }, []);
 
   // Initialize once.
   useEffect(() => {
@@ -208,33 +241,66 @@ export default function DirectionChart({ samples, direction, active, peak }: Pro
 
   useEffect(() => {
     if (!plotRef.current) return;
-    // Only push this direction's samples. Off-direction samples used to be
-    // emitted as null gaps to keep both charts on a shared x-axis, but that
-    // meant the download chart's x-axis kept extending while upload was
-    // running, scrolling the line off to the left. Filtering to in-direction
-    // freezes each chart's x-axis the moment its phase ends.
-    const xs: number[] = [];
-    const ys: number[] = [];
-    let lastT: number | null = null;
-    let lastMbps: number | null = null;
-    for (const s of samples) {
-      if (s.direction !== direction) continue;
-      xs.push(s.t / 1000);
-      ys.push(s.mbps);
-      lastT = s.t / 1000;
-      lastMbps = s.mbps;
-    }
-    // Push the same y series twice — index 1 is the wider translucent
-    // halo, index 2 is the real line. uPlot draws them in order so the
-    // halo sits under the line.
-    plotRef.current.setData([xs, ys, ys] as AlignedData);
 
-    if (lastT != null && lastMbps != null) {
-      cursorDataRef.current = { t: lastT, mbps: lastMbps };
-      setCursor(readCursorPixels(plotRef.current, lastT, lastMbps));
+    // doFlush walks the latest samples (read from samplesRef so a delayed
+    // timer always sees the freshest data), pushes to uPlot, and updates
+    // the cursor.
+    const doFlush = () => {
+      flushTimerRef.current = null;
+      lastFlushRef.current = performance.now();
+      const plot = plotRef.current;
+      if (!plot) return;
+      // Only push this direction's samples. Off-direction samples used to
+      // be emitted as null gaps to keep both charts on a shared x-axis,
+      // but that meant the download chart's x-axis kept extending while
+      // upload was running, scrolling the line off to the left. Filtering
+      // to in-direction freezes each chart's x-axis the moment its phase
+      // ends.
+      const xs: number[] = [];
+      const ys: number[] = [];
+      let lastT: number | null = null;
+      let lastMbps: number | null = null;
+      for (const s of samplesRef.current) {
+        if (s.direction !== direction) continue;
+        xs.push(s.t / 1000);
+        ys.push(s.mbps);
+        lastT = s.t / 1000;
+        lastMbps = s.mbps;
+      }
+      // Push the same y series twice — index 1 is the wider translucent
+      // halo, index 2 is the real line. uPlot draws them in order so the
+      // halo sits under the line.
+      plot.setData([xs, ys, ys] as AlignedData);
+
+      if (lastT != null && lastMbps != null) {
+        cursorDataRef.current = { t: lastT, mbps: lastMbps };
+        setCursor(readCursorPixels(plot, lastT, lastMbps));
+      } else {
+        cursorDataRef.current = null;
+        setCursor(null);
+      }
+    };
+
+    // Desktop: flush immediately, no throttle. The CPU has the headroom
+    // for a redraw on every sample (~30 Hz) and the live-cursor look is
+    // worth the cost.
+    if (!isMobileRef.current) {
+      doFlush();
+      return;
+    }
+
+    // Mobile: throttle to ~10 Hz. Each sample push schedules the flush at
+    // most once; if a timer is already pending, this push is absorbed and
+    // the timer will read the latest samplesRef when it fires. Mobile
+    // canvas pipelines can't keep up with 30+ Hz redraws, so we trade a
+    // touch of cursor lag for steady frame pacing.
+    if (flushTimerRef.current != null) return;
+    const FLUSH_INTERVAL_MS = 100;
+    const sinceLast = performance.now() - lastFlushRef.current;
+    if (sinceLast >= FLUSH_INTERVAL_MS) {
+      doFlush();
     } else {
-      cursorDataRef.current = null;
-      setCursor(null);
+      flushTimerRef.current = window.setTimeout(doFlush, FLUSH_INTERVAL_MS - sinceLast);
     }
   }, [samples, direction]);
 

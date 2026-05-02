@@ -38,13 +38,18 @@ html, body, #root { height: 100%; }
   }
 }
 
-/* Chart cursor: pulses the latest-sample dot in DirectionChart's overlay. */
+/* Chart cursor: pulses the latest-sample dot in DirectionChart's overlay.
+   Restricted to ≥640 px viewports — on phones the pulse is a perf cost
+   (animated drop-shadow halo every frame) without enough screen real
+   estate for the eye to notice the breathing. Static cursor still shows. */
 @keyframes chart-cursor-pulse {
   0%, 100% { r: 2.6; opacity: 0.85; }
   50%      { r: 3.6; opacity: 1; }
 }
-.chart-cursor {
-  animation: chart-cursor-pulse 1.4s ease-in-out infinite;
+@media (min-width: 640px) {
+  .chart-cursor {
+    animation: chart-cursor-pulse 1.4s ease-in-out infinite;
+  }
 }
 
 @media (prefers-reduced-motion: reduce) {
