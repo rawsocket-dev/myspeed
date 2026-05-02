@@ -12,38 +12,37 @@ loaded latency.
 ## Quick start
 
 The image is published to the Forgejo container registry at
-`git.fiber.house/seitz/myspeed`. If the package is private you'll need to
-log in once with a Forgejo access token (Settings → Applications →
-Generate New Token, scope: `read:package`):
+`git.fiber.house/seitz/myspeed`. If the package is private, log in once
+with a Forgejo access token (Settings → Applications → Generate New
+Token, scope: `read:package`):
 
 ```bash
 echo $FORGEJO_TOKEN | docker login git.fiber.house -u seitz --password-stdin
 ```
 
-Then:
+Then with compose (recommended — uses a named Docker volume so the
+distroless `nonroot` user can write without any chown ceremony):
 
 ```bash
-mkdir -p data && sudo chown 65532:65532 data    # one-time, see note below
-docker run -d --restart unless-stopped \
-  -p 8080:8080 \
-  -v $PWD/data:/data \
-  git.fiber.house/seitz/myspeed:latest
-```
-
-Or with compose:
-
-```bash
-mkdir -p data && sudo chown 65532:65532 data
 docker compose up -d
 ```
 
-Then open http://localhost:8080.
+Or with `docker run` and a named volume:
 
-> **Why the chown?** The image runs as the distroless `nonroot` user (UID
-> 65532) for safety. A bind-mounted `data/` directory inherits the host's
-> permissions, so it must be writable by that UID. This is a one-time setup
-> step. (You can avoid it entirely by using a named Docker volume in your
-> own compose file instead of a bind mount.)
+```bash
+docker run -d --restart unless-stopped \
+  -p 8080:8080 \
+  -v speedtest-data:/data \
+  git.fiber.house/seitz/myspeed:latest
+```
+
+Open http://localhost:8080.
+
+> **Want a bind mount instead?** Use `-v $PWD/data:/data` and pre-chown
+> the host directory: `mkdir -p data && sudo chown 65532:65532 data`.
+> The image runs as UID 65532 (distroless `nonroot`) and a host-owned
+> bind mount inherits the host's permissions, so the container can't
+> write to it without that one-time chown.
 
 ## Configuration
 

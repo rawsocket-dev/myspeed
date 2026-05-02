@@ -1,16 +1,23 @@
 services:
   speedtest:
-    # Pulls from the Forgejo registry by default; if `build: .` is uncommented,
-    # a local build will be tagged with this name instead.
+    # Pulls from the Forgejo registry by default; uncomment `build: .` to
+    # tag a local build under this name instead.
     image: git.fiber.house/seitz/myspeed:latest
     # build: .
     container_name: speedtest
     ports:
       - "8080:8080"
     volumes:
-      - ./data:/data
+      # Named volume: Docker initializes it from the image's /data ownership
+      # (UID 65532, distroless `nonroot` user) so it Just Works. To use a
+      # bind mount instead, replace with `- ./data:/data` and pre-chown the
+      # host directory: `mkdir -p data && sudo chown 65532:65532 data`.
+      - speedtest-data:/data
     restart: unless-stopped
     environment:
       SPEEDTEST_IGNORE_FORWARDED: "false"
       # SPEEDTEST_ADMIN_TOKEN: "set-me-to-see-client-ips"
     # healthcheck: distroless image has no shell; rely on restart policy.
+
+volumes:
+  speedtest-data:
