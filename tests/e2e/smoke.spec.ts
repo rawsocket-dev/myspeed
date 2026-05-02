@@ -38,6 +38,19 @@ test('runs a speed test and records history', async ({ page }) => {
   console.log('PLAYWRIGHT: data rows after run =', dataRowCount);
   console.log('PLAYWRIGHT: total POST /api/results count =', posts.length);
 
+  // Pull the API directly to see what the server actually returns.
+  const apiResp = await page.request.get('/api/results');
+  const apiJson = await apiResp.json();
+  console.log('PLAYWRIGHT: GET /api/results returned',
+    Array.isArray(apiJson.results) ? apiJson.results.length : 'non-array',
+    'public_ids:', apiJson.results?.map((r: any) => r.public_id));
+
+  // Capture the actual rendered public_ids in the table.
+  const tableIds = await page.locator('table tbody tr').evaluateAll((els) =>
+    els.map((el) => el.getAttribute('data-pid') ?? el.textContent?.slice(0, 60))
+  );
+  console.log('PLAYWRIGHT: rendered table ids/excerpts:', tableIds);
+
   // Exactly one history row should appear: header + 1 data row.
   const historyRows = page.locator('table tr');
   await expect(historyRows).toHaveCount(2);
