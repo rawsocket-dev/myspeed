@@ -64,7 +64,7 @@ const VARIANT_STYLES: Record<Variant, {
 }> = {
   down: {
     gradId: 'gauge-grad-down',
-    gradStart: '#22d3ee',
+    gradStart: '#38bdf8',
     gradEnd: '#a855f7',
     accent: '#38bdf8',
     needle: '#f0f9ff',
