@@ -267,8 +267,12 @@ export default function DirectionChart({ samples, direction, active, peak }: Pro
               strokeDasharray="2 3"
             />
             {/* Glowing pulsing cursor dot. CSS keyframe lands in Task 7. */}
+            {/* Clamp the dot's cx so its 3.6 px peak radius (from the pulse
+                keyframe) plus the 4 px drop-shadow halo never spill past
+                the plot edges. The "now" vertical line uses the raw
+                cursor.x so it still anchors precisely on the data point. */}
             <circle
-              cx={cursor.x}
+              cx={Math.max(cursor.left + 8, Math.min(cursor.x, cursor.right - 8))}
               cy={cursor.y}
               r={3.5}
               className="chart-cursor"
