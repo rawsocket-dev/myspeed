@@ -66,21 +66,23 @@ function selectMeasurements(probeMbps: number): Measurement[] {
     { type: 'upload', bytes: 5e7, count: 3 },
   ];
 
+  // The @cloudflare/speedtest library reads each download response via
+  // response.text() and constructs each upload body via '0'.repeat(N).
+  // Both materialise the payload as a JS string, so each measurement is
+  // capped at V8's max string length (~512 MiB / 0x1fffffe8 bytes). We
+  // pick 4e8 (400 MB) as a safe ceiling and reach for high link speeds
+  // by bumping iteration count rather than payload size.
   if (probeMbps >= 500 && probeMbps < 5000) {
-    downloads.push({ type: 'download', bytes: 5e8, count: 2 });
-    uploads.push({ type: 'upload', bytes: 1e8, count: 2 });
+    downloads.push({ type: 'download', bytes: 4e8, count: 3 });
+    uploads.push({ type: 'upload', bytes: 1e8, count: 3 });
   } else if (probeMbps >= 5000 && probeMbps < 20000) {
-    downloads.push({ type: 'download', bytes: 5e8, count: 2 });
-    downloads.push({ type: 'download', bytes: 1e9, count: 3 });
-    uploads.push({ type: 'upload', bytes: 1e8, count: 2 });
-    uploads.push({ type: 'upload', bytes: 5e8, count: 2 });
-    uploads.push({ type: 'upload', bytes: 1e9, count: 2 });
+    downloads.push({ type: 'download', bytes: 4e8, count: 12 });
+    uploads.push({ type: 'upload', bytes: 1e8, count: 4 });
+    uploads.push({ type: 'upload', bytes: 2.5e8, count: 4 });
   } else if (probeMbps >= 20000) {
-    downloads.push({ type: 'download', bytes: 1e9, count: 2 });
-    downloads.push({ type: 'download', bytes: 4e9, count: 2 });
-    uploads.push({ type: 'upload', bytes: 5e8, count: 2 });
-    uploads.push({ type: 'upload', bytes: 1e9, count: 2 });
-    uploads.push({ type: 'upload', bytes: 2e9, count: 2 });
+    downloads.push({ type: 'download', bytes: 4e8, count: 24 });
+    uploads.push({ type: 'upload', bytes: 2.5e8, count: 4 });
+    uploads.push({ type: 'upload', bytes: 4e8, count: 6 });
   }
 
   return [{ type: 'latency', numPackets: 20 }, ...downloads, ...uploads];
