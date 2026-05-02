@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { useParams, Link } from 'react-router-dom';
+import SpeedSummary from '../components/SpeedSummary';
 import StatCards from '../components/StatCards';
 import { getResult, type Result as ResultType } from '../api';
 
@@ -38,6 +39,7 @@ export default function Result() {
           {new Date(data.started_at).toLocaleString()} • duration {(data.duration_ms / 1000).toFixed(1)}s
         </p>
       </header>
+      <SpeedSummary download={data.download_mbps} upload={data.upload_mbps} />
       <StatCards
         stats={{
           downloadMbps: data.download_mbps,
