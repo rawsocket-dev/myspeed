@@ -44,8 +44,14 @@ export function run(opts: RunOptions): Promise<FinalResults> {
       downloadApiUrl: '/__down',
       uploadApiUrl: '/__up',
       measureDownloadLoadedLatency: true,
+      // Mirrors Cloudflare's default measurement sequence, minus the two
+      // packetLoss steps (out of scope for this clone). Total transfer is
+      // ~1 GB down + ~300 MB up which gives ~30 s on a 1 Gbps link and
+      // longer on slower connections — enough to produce stable readings
+      // and feel like a "real" speed test rather than a 7-second blip.
       measurements: [
         { type: 'latency', numPackets: 1 },
+        { type: 'download', bytes: 1e5, count: 1, bypassMinDuration: true },
         { type: 'latency', numPackets: 20 },
         { type: 'download', bytes: 1e5, count: 9 },
         { type: 'download', bytes: 1e6, count: 8 },
@@ -56,6 +62,8 @@ export function run(opts: RunOptions): Promise<FinalResults> {
         { type: 'download', bytes: 2.5e7, count: 4 },
         { type: 'upload', bytes: 2.5e7, count: 4 },
         { type: 'download', bytes: 1e8, count: 3 },
+        { type: 'upload', bytes: 5e7, count: 3 },
+        { type: 'download', bytes: 2.5e8, count: 2 },
       ],
     });
 
