@@ -80,9 +80,38 @@ export default function DirectionChart({ samples, direction, active, peak }: Pro
   // Initialize once.
   useEffect(() => {
     if (!containerRef.current) return;
-    const shadowColor = direction === 'down'
-      ? 'rgba(56, 189, 248, 0.7)'
-      : 'rgba(167, 139, 250, 0.7)';
+    // Cache the stroke + fill gradients so we don't allocate a fresh
+    // CanvasGradient on every redraw. Both depend on the plot bbox; we
+    // invalidate when bbox dimensions change (resize).
+    let strokeCache: { g: CanvasGradient; left: number; width: number } | null = null;
+    let fillCache: { g: CanvasGradient; top: number; height: number } | null = null;
+    const buildStroke = (u: uPlot) => {
+      if (
+        !strokeCache ||
+        strokeCache.left !== u.bbox.left ||
+        strokeCache.width !== u.bbox.width
+      ) {
+        const g = u.ctx.createLinearGradient(u.bbox.left, 0, u.bbox.left + u.bbox.width, 0);
+        g.addColorStop(0, v.strokeStops[0]);
+        g.addColorStop(1, v.strokeStops[1]);
+        strokeCache = { g, left: u.bbox.left, width: u.bbox.width };
+      }
+      return strokeCache.g;
+    };
+    const buildFill = (u: uPlot) => {
+      if (
+        !fillCache ||
+        fillCache.top !== u.bbox.top ||
+        fillCache.height !== u.bbox.height
+      ) {
+        const g = u.ctx.createLinearGradient(0, u.bbox.top, 0, u.bbox.top + u.bbox.height);
+        g.addColorStop(0, v.fillStops[0]);
+        g.addColorStop(0.5, v.fillStops[1]);
+        g.addColorStop(1, v.fillStops[2]);
+        fillCache = { g, top: u.bbox.top, height: u.bbox.height };
+      }
+      return fillCache.g;
+    };
     const opts: Options = {
       width: containerRef.current.clientWidth,
       height: 160,
@@ -104,54 +133,30 @@ export default function DirectionChart({ samples, direction, active, peak }: Pro
       ],
       series: [
         {}, // x
+        // Glow halo: same gradient, wider stroke, ~30% alpha, no fill. uPlot
+        // draws series in order, so this sits under the real line as a soft
+        // halo. Replaces the previous canvas-shadow approach which was CPU-
+        // expensive on mobile.
+        {
+          stroke: buildStroke,
+          width: 5,
+          alpha: 0.3,
+          spanGaps: false,
+          points: { show: false },
+        },
+        // Real line + multi-stop fill. Same gradient at full opacity.
         {
           label: v.label,
-          // Horizontal gradient across the chart's plot area, matching the gauge
-          // variant gradient. Returned per draw because the bbox shifts on resize.
-          stroke: (u) => {
-            const ctx = u.ctx;
-            const left = u.bbox.left;
-            const right = u.bbox.left + u.bbox.width;
-            const grad = ctx.createLinearGradient(left, 0, right, 0);
-            grad.addColorStop(0, v.strokeStops[0]);
-            grad.addColorStop(1, v.strokeStops[1]);
-            return grad;
-          },
+          stroke: buildStroke,
           width: 2,
-          // Vertical three-stop fill underneath the line — picks up both gauge
-          // gradient colors with a fade to transparent.
-          fill: (u) => {
-            const ctx = u.ctx;
-            const top = u.bbox.top;
-            const bot = u.bbox.top + u.bbox.height;
-            const grad = ctx.createLinearGradient(0, top, 0, bot);
-            grad.addColorStop(0, v.fillStops[0]);
-            grad.addColorStop(0.5, v.fillStops[1]);
-            grad.addColorStop(1, v.fillStops[2]);
-            return grad;
-          },
+          fill: buildFill,
           spanGaps: false,
         },
       ],
       legend: { show: false },
       hooks: {
-        // drawAxes fires after axes finish painting and before the series step in
-        // drawOrder. Setting shadow state here means the series stroke inherits
-        // the glow while axes/grid stay un-glowed.
-        drawAxes: [
-          (u) => {
-            u.ctx.shadowColor = shadowColor;
-            u.ctx.shadowBlur = 6;
-          },
-        ],
         draw: [
-          // 1. Reset the canvas shadow so the peak line and any later painters
-          //    aren't glowing.
-          (u) => {
-            u.ctx.shadowColor = 'transparent';
-            u.ctx.shadowBlur = 0;
-          },
-          // 2. Peak line + amber "PEAK <value>" tag. Hidden when peak <= 0.
+          // Peak line + amber "PEAK <value>" tag. Hidden when peak <= 0.
           (u) => {
             const p = peakRef.current;
             if (p <= 0) return;
@@ -178,7 +183,7 @@ export default function DirectionChart({ samples, direction, active, peak }: Pro
         ],
       },
     };
-    plotRef.current = new uPlot(opts, [[], []], containerRef.current);
+    plotRef.current = new uPlot(opts, [[], [], []], containerRef.current);
 
     const onResize = () => {
       if (!plotRef.current || !containerRef.current) return;
@@ -219,7 +224,10 @@ export default function DirectionChart({ samples, direction, active, peak }: Pro
       lastT = s.t / 1000;
       lastMbps = s.mbps;
     }
-    plotRef.current.setData([xs, ys] as AlignedData);
+    // Push the same y series twice — index 1 is the wider translucent
+    // halo, index 2 is the real line. uPlot draws them in order so the
+    // halo sits under the line.
+    plotRef.current.setData([xs, ys, ys] as AlignedData);
 
     if (lastT != null && lastMbps != null) {
       cursorDataRef.current = { t: lastT, mbps: lastMbps };
