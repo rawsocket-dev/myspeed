@@ -145,6 +145,7 @@ export default function DirectionChart({ samples, direction, active, peak }: Pro
       }
       return fillCache.g;
     };
+    const splinePath = uPlot.paths.spline!();
     const opts: Options = {
       width: containerRef.current.clientWidth,
       height: 160,
@@ -176,6 +177,7 @@ export default function DirectionChart({ samples, direction, active, peak }: Pro
           alpha: 0.3,
           spanGaps: false,
           points: { show: false },
+          paths: splinePath,
         },
         // Real line + multi-stop fill. Same gradient at full opacity.
         {
@@ -184,6 +186,7 @@ export default function DirectionChart({ samples, direction, active, peak }: Pro
           width: 2,
           fill: buildFill,
           spanGaps: false,
+          paths: splinePath,
         },
       ],
       legend: { show: false },
