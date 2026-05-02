@@ -199,25 +199,22 @@ export default function DirectionChart({ samples, direction, active, peak }: Pro
 
   useEffect(() => {
     if (!plotRef.current) return;
-    // Rebuilds both arrays each render. Fine at the expected ≤200 samples/run;
-    // TODO: if sample throughput climbs, append to existing arrays instead of
-    // rebuilding (track a length ref and splice the tail).
+    // Only push this direction's samples. Off-direction samples used to be
+    // emitted as null gaps to keep both charts on a shared x-axis, but that
+    // meant the download chart's x-axis kept extending while upload was
+    // running, scrolling the line off to the left. Filtering to in-direction
+    // freezes each chart's x-axis the moment its phase ends.
     const xs: number[] = [];
-    const ys: (number | null)[] = [];
+    const ys: number[] = [];
     let lastT: number | null = null;
     let lastMbps: number | null = null;
     for (const s of samples) {
+      if (s.direction !== direction) continue;
       xs.push(s.t / 1000);
-      if (s.direction === direction) {
-        ys.push(s.mbps);
-        lastT = s.t / 1000;
-        lastMbps = s.mbps;
-      } else {
-        ys.push(null);
-      }
+      ys.push(s.mbps);
+      lastT = s.t / 1000;
+      lastMbps = s.mbps;
     }
-    // uPlot's AlignedData type is narrower than its runtime contract;
-    // nulls are valid gap markers for off-direction samples.
     plotRef.current.setData([xs, ys] as AlignedData);
 
     if (lastT != null && lastMbps != null) {

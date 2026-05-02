@@ -145,15 +145,12 @@ const probeMeasurements: Measurement[] = [
 export async function run(opts: RunOptions): Promise<FinalResults> {
   const start = Date.now();
 
-  // Phase 1: probe.
+  // Phase 1: probe. Don't emit samples — the probe is short and noisy, and
+  // pushing it into the gauge/chart pipeline makes the UI flicker before the
+  // real test begins. Phase events still fire so the button reads "Running…".
   opts.onPhase('probe');
-  const probeResults = await runEngine(probeMeasurements, (r, type) => {
+  const probeResults = await runEngine(probeMeasurements, (_r, type) => {
     opts.onPhase(`probe:${type}`);
-    if (type === 'download') {
-      opts.onSample({ t: Date.now() - start, mbps: toMbps(r.getDownloadBandwidth()), direction: 'down' });
-    } else if (type === 'upload') {
-      opts.onSample({ t: Date.now() - start, mbps: toMbps(r.getUploadBandwidth()), direction: 'up' });
-    }
   });
 
   const probeDown = toMbps(probeResults.getDownloadBandwidth());
