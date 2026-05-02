@@ -4,6 +4,7 @@
 // is added in later tasks.
 import type React from 'react';
 import { useEffect, useRef, useState } from 'react';
+import { formatMbps, formatScale } from '../lib/format';
 
 // Aligns with `Direction` from speedtest.ts — same vocabulary, no extra
 // translation in Home.tsx.
@@ -91,21 +92,6 @@ function ptAt(deg: number, radius: number): { x: number; y: number } {
 function angleFor(value: number, max: number): number {
   const pct = max > 0 ? Math.max(0, Math.min(value, max)) / max : 0;
   return START + pct * (END - START);
-}
-
-function formatMbps(n: number): string {
-  if (!isFinite(n)) return '—';
-  if (n >= 1000) return n.toFixed(0);
-  if (n >= 100) return n.toFixed(1);
-  return n.toFixed(2);
-}
-
-function formatScale(n: number): string {
-  if (n >= 1000) {
-    const k = n / 1000;
-    return Number.isInteger(k) ? `${k}k` : `${k.toFixed(1)}k`;
-  }
-  return Math.round(n).toString();
 }
 
 // useTweenedAngle smooths abrupt prop changes into an exponential approach
