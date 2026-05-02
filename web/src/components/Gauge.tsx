@@ -208,19 +208,21 @@ export default function Gauge({ value, peak, max, label, active, variant }: Prop
           );
         })()}
 
-        {/* Active arc (gradient) — animated via [data-gauge-arc][data-active] */}
+        {/* Active arc (gradient) — animated via [data-gauge-arc][data-active].
+            The custom properties --gauge-glow / --gauge-glow-soft drive the
+            keyframe so its halo color tracks the variant; the inline filter
+            is the static fallback for prefers-reduced-motion or inactive. */}
         <g
           data-gauge-arc
           data-active={active ? 'true' : 'false'}
-          style={
-            {
-              // Static fallback shadow when the animation is disabled (prefers-reduced-motion).
-              // Uses v.gradStart so the upload variant doesn't pick up a cyan halo.
-              filter: `drop-shadow(0 0 6px ${v.gradStart}) drop-shadow(0 0 12px ${v.gradStart}66)`,
-              // Picked up by the keyframe to color the breathing glow per variant.
-              ['--gauge-glow' as any]: v.gradStart,
-            } as React.CSSProperties
-          }
+          style={{
+            // Static fallback shadow when the animation is disabled
+            // (prefers-reduced-motion or inactive gauge).
+            filter: `drop-shadow(0 0 6px ${v.gradStart}) drop-shadow(0 0 12px ${v.gradStart}66)`,
+            // Picked up by the keyframe to color the breathing glow per variant.
+            '--gauge-glow': v.gradStart,
+            '--gauge-glow-soft': `${v.gradStart}66`,
+          } as React.CSSProperties}
         >
           <path
             d={arcPath}

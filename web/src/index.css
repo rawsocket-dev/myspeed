@@ -11,12 +11,12 @@ html, body, #root { height: 100%; }
   0%, 100% {
     filter:
       drop-shadow(0 0 4px var(--gauge-glow, #38bdf8))
-      drop-shadow(0 0 8px rgba(56, 189, 248, 0.3));
+      drop-shadow(0 0 8px var(--gauge-glow-soft, rgba(56, 189, 248, 0.3)));
   }
   50% {
     filter:
       drop-shadow(0 0 8px var(--gauge-glow, #38bdf8))
-      drop-shadow(0 0 18px rgba(56, 189, 248, 0.6));
+      drop-shadow(0 0 18px var(--gauge-glow-soft, rgba(56, 189, 248, 0.6)));
   }
 }
 @keyframes gauge-hub-pulse {
