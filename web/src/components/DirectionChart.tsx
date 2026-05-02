@@ -210,7 +210,7 @@ export default function DirectionChart({ samples, direction, active, peak }: Pro
             ctx.font = '8px ui-monospace, Menlo, monospace';
             ctx.textAlign = 'right';
             ctx.textBaseline = 'bottom';
-            ctx.fillText(`PEAK ${formatMbps(p)}`, right - 2, y - 2);
+            ctx.fillText(formatMbps(p), right - 2, y - 2);
             ctx.restore();
           },
         ],
