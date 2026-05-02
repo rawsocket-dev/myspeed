@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import StatCards from '../components/StatCards';
 import Gauge from '../components/Gauge';
-import LiveChart from '../components/LiveChart';
+import DirectionChart from '../components/DirectionChart';
 import History from '../components/History';
 import ShareLink from '../components/ShareLink';
 import { run, type LiveSample, type FinalResults } from '../lib/speedtest';
@@ -153,7 +153,10 @@ export default function Home() {
         </button>
       </header>
 
-      <div className="rounded-xl bg-slate-900/60 border border-slate-800 p-6 flex flex-col items-center gap-6">
+      <div
+        className="rounded-xl border border-slate-800 p-6 flex flex-col items-center gap-6"
+        style={{ background: 'radial-gradient(ellipse at top, #0c1629 0%, #050912 80%)' }}
+      >
         <div className="grid grid-cols-2 gap-8 w-full">
           <Gauge
             value={currentDown}
@@ -172,8 +175,17 @@ export default function Home() {
             variant="up"
           />
         </div>
-        <div className="w-full">
-          <LiveChart samples={samples} />
+        <div className="w-full space-y-3">
+          <DirectionChart
+            samples={samples}
+            direction="down"
+            active={activeDirection === 'down'}
+          />
+          <DirectionChart
+            samples={samples}
+            direction="up"
+            active={activeDirection === 'up'}
+          />
         </div>
       </div>
 
