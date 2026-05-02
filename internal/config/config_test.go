@@ -16,11 +16,11 @@ func TestLoad_Defaults(t *testing.T) {
 	if c.DBPath != "/data/speedtest.db" {
 		t.Errorf("DBPath=%q", c.DBPath)
 	}
-	if c.MaxDownBytes != 1<<30 {
-		t.Errorf("MaxDownBytes=%d, want 1 GiB", c.MaxDownBytes)
+	if c.MaxDownBytes != 1<<34 {
+		t.Errorf("MaxDownBytes=%d, want 16 GiB", c.MaxDownBytes)
 	}
-	if c.MaxUpBytes != 1<<30 {
-		t.Errorf("MaxUpBytes=%d", c.MaxUpBytes)
+	if c.MaxUpBytes != 1<<34 {
+		t.Errorf("MaxUpBytes=%d, want 16 GiB", c.MaxUpBytes)
 	}
 	if c.IgnoreXFF {
 		t.Error("IgnoreXFF should default false")

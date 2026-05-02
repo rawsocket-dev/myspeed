@@ -21,10 +21,16 @@ type Config struct {
 // runtime; pass a map-backed lookup in tests to keep them hermetic.
 func Load(getenv func(string) string) (Config, error) {
 	c := Config{
-		Listen:       def(getenv("SPEEDTEST_LISTEN"), ":8080"),
-		DBPath:       def(getenv("SPEEDTEST_DB_PATH"), "/data/speedtest.db"),
-		MaxDownBytes: 1 << 30,
-		MaxUpBytes:   1 << 30,
+		Listen: def(getenv("SPEEDTEST_LISTEN"), ":8080"),
+		DBPath: def(getenv("SPEEDTEST_DB_PATH"), "/data/speedtest.db"),
+		// 16 GiB caps. Responses are streamed from a 64 KiB shared zero
+		// buffer; reads/writes never materialise the full payload, so a
+		// bigger cap costs nothing in memory or disk. The frontend's
+		// adaptive plan asks for up to 4 GB measurements when it sees a
+		// 10 Gbps+ link, and headroom above that lets operators bump the
+		// per-measurement size further without recompiling.
+		MaxDownBytes: 1 << 34,
+		MaxUpBytes:   1 << 34,
 		IgnoreXFF:    parseBool(getenv("SPEEDTEST_IGNORE_FORWARDED")),
 		AdminToken:   getenv("SPEEDTEST_ADMIN_TOKEN"),
 		LogLevel:     def(getenv("SPEEDTEST_LOG_LEVEL"), "info"),

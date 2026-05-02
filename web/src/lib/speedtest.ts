@@ -2,7 +2,7 @@
 // Note: v1.8.x does not expose a serverInfoApiUrl option; server info (IP/colo)
 // is not configurable in this version.
 
-import SpeedTest, { type Results } from '@cloudflare/speedtest';
+import SpeedTest, { type Results, type ConfigOptions } from '@cloudflare/speedtest';
 
 export type LiveSample = {
   // unix ms since the test started
@@ -30,73 +30,145 @@ function toMbps(bps: number | undefined): number {
   return bps == null ? 0 : bps / 1_000_000;
 }
 
-export function run(opts: RunOptions): Promise<FinalResults> {
+type Measurement = NonNullable<ConfigOptions['measurements']>[number];
+
+// selectMeasurements picks an appropriate measurement plan based on a probe-
+// phase Mbps estimate. Slower links get capped at smaller payloads so the
+// test doesn't take forever; faster links get progressively larger transfers
+// so the measurement window is long enough to produce a stable reading.
+//
+// Rough calibration (per single-stream HTTP, optimistic):
+//   <500 Mbps  : up to 250 MB transfers — Cloudflare's default
+//   <5 Gbps    : add 500 MB down + 100 MB up
+//   <20 Gbps   : add 1 GB down (x3) and 1 GB up (x2)
+//   ≥20 Gbps   : add 4 GB down and 2 GB up
+function selectMeasurements(probeMbps: number): Measurement[] {
+  // Cloudflare's default sequence (minus packetLoss steps), in order of
+  // increasing size. The library uses earlier results to bootstrap later
+  // measurements' bandwidth statistics, so we keep the full ramp.
+  const base: Measurement[] = [
+    { type: 'latency', numPackets: 20 },
+    { type: 'download', bytes: 1e6, count: 8 },
+    { type: 'upload', bytes: 1e5, count: 8 },
+    { type: 'upload', bytes: 1e6, count: 6 },
+    { type: 'download', bytes: 1e7, count: 6 },
+    { type: 'upload', bytes: 1e7, count: 4 },
+    { type: 'download', bytes: 2.5e7, count: 4 },
+    { type: 'upload', bytes: 2.5e7, count: 4 },
+    { type: 'download', bytes: 1e8, count: 3 },
+    { type: 'upload', bytes: 5e7, count: 3 },
+    { type: 'download', bytes: 2.5e8, count: 2 },
+  ];
+
+  if (probeMbps < 500) return base;
+
+  if (probeMbps < 5000) {
+    return [
+      ...base,
+      { type: 'upload', bytes: 1e8, count: 2 },
+      { type: 'download', bytes: 5e8, count: 2 },
+    ];
+  }
+
+  if (probeMbps < 20000) {
+    return [
+      ...base,
+      { type: 'upload', bytes: 5e8, count: 2 },
+      { type: 'download', bytes: 1e9, count: 3 },
+      { type: 'upload', bytes: 1e9, count: 2 },
+    ];
+  }
+
+  // ≥20 Gbps
+  return [
+    ...base,
+    { type: 'upload', bytes: 1e9, count: 2 },
+    { type: 'download', bytes: 4e9, count: 2 },
+    { type: 'upload', bytes: 2e9, count: 2 },
+  ];
+}
+
+// runEngine constructs an engine, plays it once, and resolves to the final
+// Results. onResultsChange/onPhase/onSample fire as the engine progresses.
+function runEngine(
+  measurements: Measurement[],
+  onResultsChange: (results: Results, type: string) => void,
+): Promise<Results> {
   return new Promise((resolve, reject) => {
-    const start = Date.now();
-    // Defense-in-depth: Promise.resolve is already idempotent, but the
-    // @cloudflare/speedtest engine has been observed to invoke onFinish
-    // more than once over loopback (effectively-infinite bandwidth in CI).
-    // Pinning a `done` flag also stops onResultsChange callbacks from
-    // doing extra work after the test is over.
     let done = false;
     const engine = new SpeedTest({
       autoStart: false,
       downloadApiUrl: '/__down',
       uploadApiUrl: '/__up',
       measureDownloadLoadedLatency: true,
-      // Mirrors Cloudflare's default measurement sequence, minus the two
-      // packetLoss steps (out of scope for this clone). Total transfer is
-      // ~1 GB down + ~300 MB up which gives ~30 s on a 1 Gbps link and
-      // longer on slower connections — enough to produce stable readings
-      // and feel like a "real" speed test rather than a 7-second blip.
-      measurements: [
-        { type: 'latency', numPackets: 1 },
-        { type: 'download', bytes: 1e5, count: 1, bypassMinDuration: true },
-        { type: 'latency', numPackets: 20 },
-        { type: 'download', bytes: 1e5, count: 9 },
-        { type: 'download', bytes: 1e6, count: 8 },
-        { type: 'upload', bytes: 1e5, count: 8 },
-        { type: 'upload', bytes: 1e6, count: 6 },
-        { type: 'download', bytes: 1e7, count: 6 },
-        { type: 'upload', bytes: 1e7, count: 4 },
-        { type: 'download', bytes: 2.5e7, count: 4 },
-        { type: 'upload', bytes: 2.5e7, count: 4 },
-        { type: 'download', bytes: 1e8, count: 3 },
-        { type: 'upload', bytes: 5e7, count: 3 },
-        { type: 'download', bytes: 2.5e8, count: 2 },
-      ],
+      measurements,
     });
 
     engine.onResultsChange = ({ type }) => {
       if (done) return;
-      opts.onPhase(type);
-      // Sample whichever direction is currently producing data.
-      const r = engine.results as Results;
-      let mbps = 0;
-      if (type === 'download') mbps = toMbps(r.getDownloadBandwidth());
-      else if (type === 'upload') mbps = toMbps(r.getUploadBandwidth());
-      opts.onSample({ t: Date.now() - start, mbps });
+      onResultsChange(engine.results as Results, type);
     };
-
-    engine.onError = (_err: string) => {
+    engine.onError = (err: string) => {
       if (done) return;
       done = true;
-      reject(new Error(_err));
+      reject(new Error(err));
     };
-
     engine.onFinish = (r) => {
       if (done) return;
       done = true;
-      resolve({
-        download_mbps: toMbps(r.getDownloadBandwidth()),
-        upload_mbps: toMbps(r.getUploadBandwidth()),
-        latency_ms: r.getUnloadedLatency() ?? 0,
-        jitter_ms: r.getUnloadedJitter() ?? 0,
-        loaded_latency_ms: r.getDownLoadedLatency() ?? null,
-        duration_ms: Date.now() - start,
-      });
+      resolve(r);
     };
 
     engine.play();
   });
+}
+
+// Probe runs a small subset of measurements to estimate link speed.
+// Returns the higher of download/upload Mbps so the main test sizes for
+// the faster direction (uploads on async links are often the bottleneck).
+const probeMeasurements: Measurement[] = [
+  { type: 'latency', numPackets: 1 },
+  { type: 'download', bytes: 1e5, count: 1, bypassMinDuration: true },
+  { type: 'download', bytes: 1e7, count: 4 },
+  { type: 'upload', bytes: 1e7, count: 3 },
+];
+
+export async function run(opts: RunOptions): Promise<FinalResults> {
+  const start = Date.now();
+
+  // Phase 1: probe.
+  opts.onPhase('probe');
+  const probeResults = await runEngine(probeMeasurements, (r, type) => {
+    opts.onPhase(`probe:${type}`);
+    let mbps = 0;
+    if (type === 'download') mbps = toMbps(r.getDownloadBandwidth());
+    else if (type === 'upload') mbps = toMbps(r.getUploadBandwidth());
+    opts.onSample({ t: Date.now() - start, mbps });
+  });
+
+  const probeDown = toMbps(probeResults.getDownloadBandwidth());
+  const probeUp = toMbps(probeResults.getUploadBandwidth());
+  const probeMbps = Math.max(probeDown, probeUp);
+
+  // Phase 2: main test, sized to probe.
+  opts.onPhase('main');
+  const measurements = selectMeasurements(probeMbps);
+  const main = await runEngine(measurements, (r, type) => {
+    opts.onPhase(type);
+    let mbps = 0;
+    if (type === 'download') mbps = toMbps(r.getDownloadBandwidth());
+    else if (type === 'upload') mbps = toMbps(r.getUploadBandwidth());
+    opts.onSample({ t: Date.now() - start, mbps });
+  });
+
+  // Final numbers: take the better of probe and main for each direction
+  // (in case the probe happened to catch a burst the main test missed).
+  return {
+    download_mbps: Math.max(probeDown, toMbps(main.getDownloadBandwidth())),
+    upload_mbps: Math.max(probeUp, toMbps(main.getUploadBandwidth())),
+    latency_ms: main.getUnloadedLatency() ?? probeResults.getUnloadedLatency() ?? 0,
+    jitter_ms: main.getUnloadedJitter() ?? probeResults.getUnloadedJitter() ?? 0,
+    loaded_latency_ms: main.getDownLoadedLatency() ?? null,
+    duration_ms: Date.now() - start,
+  };
 }
