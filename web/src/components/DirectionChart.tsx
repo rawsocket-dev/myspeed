@@ -37,11 +37,31 @@ const VARIANT = {
   },
 } as const;
 
+// Compute SVG-overlay-relative cursor coordinates from a sample's data
+// values. uPlot's `valToPos(val, scale, true)` returns canvas pixels (which
+// already include the plotting-area offset within .u-wrap); dividing by
+// devicePixelRatio converts to CSS pixels. The canvas spans .u-wrap 100%
+// and .u-wrap sits at (0,0) of the outer container, so the result is the
+// SVG overlay's coordinate space.
+function readCursorPixels(
+  plot: uPlot,
+  t: number,
+  mbps: number,
+): { x: number; y: number; mbps: number; bottom: number } {
+  const dpr = window.devicePixelRatio || 1;
+  return {
+    x: plot.valToPos(t, 'x', true) / dpr,
+    y: plot.valToPos(mbps, 'y', true) / dpr,
+    mbps,
+    bottom: (plot.bbox.top + plot.bbox.height) / dpr,
+  };
+}
+
 export default function DirectionChart({ samples, direction, active, peak }: Props) {
   const containerRef = useRef<HTMLDivElement>(null);
   const plotRef = useRef<uPlot | null>(null);
   const peakRef = useRef(peak);
-  const [cursor, setCursor] = useState<{ x: number; y: number; mbps: number } | null>(null);
+  const [cursor, setCursor] = useState<{ x: number; y: number; mbps: number; bottom: number } | null>(null);
   // Latest in-direction sample's data values (NOT pixel coords). Held in a
   // ref so the resize listener can re-derive pixel positions without needing
   // to re-register on every sample push.
@@ -167,11 +187,7 @@ export default function DirectionChart({ samples, direction, active, peak }: Pro
         setCursor(null);
         return;
       }
-      setCursor({
-        x: plotRef.current.valToPos(data.t, 'x'),
-        y: plotRef.current.valToPos(data.mbps, 'y'),
-        mbps: data.mbps,
-      });
+      setCursor(readCursorPixels(plotRef.current, data.t, data.mbps));
     };
     window.addEventListener('resize', onResize);
     return () => {
@@ -205,13 +221,8 @@ export default function DirectionChart({ samples, direction, active, peak }: Pro
     plotRef.current.setData([xs, ys] as AlignedData);
 
     if (lastT != null && lastMbps != null) {
-      // valToPos with the canPxOut flag *omitted* (defaults to false) returns
-      // CSS-pixel coordinates relative to the chart's outer rect — the same
-      // coordinate space the absolute-positioned overlay SVG lives in.
-      const x = plotRef.current.valToPos(lastT, 'x');
-      const y = plotRef.current.valToPos(lastMbps, 'y');
       cursorDataRef.current = { t: lastT, mbps: lastMbps };
-      setCursor({ x, y, mbps: lastMbps });
+      setCursor(readCursorPixels(plotRef.current, lastT, lastMbps));
     } else {
       cursorDataRef.current = null;
       setCursor(null);
@@ -249,7 +260,7 @@ export default function DirectionChart({ samples, direction, active, peak }: Pro
               x1={cursor.x}
               y1={cursor.y}
               x2={cursor.x}
-              y2={150 /* chart canvas is 160 px tall; stop a hair short of the x-axis */}
+              y2={cursor.bottom - 2}
               stroke="rgba(248, 250, 252, 0.18)"
               strokeWidth={1}
               strokeDasharray="2 3"
