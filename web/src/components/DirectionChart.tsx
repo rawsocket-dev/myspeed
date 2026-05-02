@@ -208,9 +208,9 @@ export default function DirectionChart({ samples, direction, active, peak }: Pro
             ctx.setLineDash([]);
             ctx.fillStyle = 'rgba(245, 158, 11, 0.85)';
             ctx.font = '8px ui-monospace, Menlo, monospace';
-            ctx.textAlign = 'right';
+            ctx.textAlign = 'left';
             ctx.textBaseline = 'bottom';
-            ctx.fillText(formatMbps(p), right - 2, y - 2);
+            ctx.fillText(formatMbps(p), left + 2, y - 2);
             ctx.restore();
           },
         ],
