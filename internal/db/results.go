@@ -11,7 +11,9 @@ import (
 var ErrNotFound = errors.New("not found")
 
 // Result mirrors a row in the results table. LoadedLatencyMs is a pointer
-// because the column is nullable.
+// because the column is nullable. ISP is plain string with "" meaning
+// "not looked up / unknown" — we never need to distinguish unknown from
+// empty in callers.
 type Result struct {
 	ID              int64
 	PublicID        string
@@ -24,6 +26,7 @@ type Result struct {
 	LoadedLatencyMs *float64
 	ClientIP        string
 	UserAgent       string
+	ISP             string
 	CreatedAt       time.Time
 }
 
@@ -32,11 +35,11 @@ func Insert(conn *sql.DB, r *Result) error {
 	err := conn.QueryRow(`
 		INSERT INTO results (
 			public_id, started_at, duration_ms, download_mbps, upload_mbps,
-			latency_ms, jitter_ms, loaded_latency_ms, client_ip, user_agent
-		) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+			latency_ms, jitter_ms, loaded_latency_ms, client_ip, user_agent, isp
+		) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
 		RETURNING id, created_at`,
 		r.PublicID, r.StartedAt, r.DurationMs, r.DownloadMbps, r.UploadMbps,
-		r.LatencyMs, r.JitterMs, r.LoadedLatencyMs, r.ClientIP, r.UserAgent,
+		r.LatencyMs, r.JitterMs, r.LoadedLatencyMs, r.ClientIP, r.UserAgent, nullStr(r.ISP),
 	).Scan(&r.ID, &r.CreatedAt)
 	if err != nil {
 		return fmt.Errorf("insert: %w", err)
@@ -44,11 +47,20 @@ func Insert(conn *sql.DB, r *Result) error {
 	return nil
 }
 
+// nullStr maps "" to a NULL parameter so empty ISPs don't pollute the
+// column with empty strings — easier to spot historical/missing values.
+func nullStr(s string) any {
+	if s == "" {
+		return nil
+	}
+	return s
+}
+
 // GetByPublicID returns the row matching publicID or ErrNotFound.
 func GetByPublicID(conn *sql.DB, publicID string) (*Result, error) {
 	row := conn.QueryRow(`
 		SELECT id, public_id, started_at, duration_ms, download_mbps, upload_mbps,
-		       latency_ms, jitter_ms, loaded_latency_ms, client_ip, user_agent, created_at
+		       latency_ms, jitter_ms, loaded_latency_ms, client_ip, user_agent, isp, created_at
 		FROM results WHERE public_id = ?`, publicID)
 	r, err := scanResult(row)
 	if errors.Is(err, sql.ErrNoRows) {
@@ -76,13 +88,13 @@ func List(conn *sql.DB, p ListParams) ([]*Result, error) {
 	if !p.Since.IsZero() {
 		rows, err = conn.Query(`
 			SELECT id, public_id, started_at, duration_ms, download_mbps, upload_mbps,
-			       latency_ms, jitter_ms, loaded_latency_ms, client_ip, user_agent, created_at
+			       latency_ms, jitter_ms, loaded_latency_ms, client_ip, user_agent, isp, created_at
 			FROM results WHERE started_at >= ?
 			ORDER BY started_at DESC LIMIT ?`, p.Since, p.Limit)
 	} else {
 		rows, err = conn.Query(`
 			SELECT id, public_id, started_at, duration_ms, download_mbps, upload_mbps,
-			       latency_ms, jitter_ms, loaded_latency_ms, client_ip, user_agent, created_at
+			       latency_ms, jitter_ms, loaded_latency_ms, client_ip, user_agent, isp, created_at
 			FROM results ORDER BY started_at DESC LIMIT ?`, p.Limit)
 	}
 	if err != nil {
@@ -124,12 +136,14 @@ type scanner interface {
 
 func scanResult(s scanner) (*Result, error) {
 	var r Result
+	var isp sql.NullString
 	if err := s.Scan(
 		&r.ID, &r.PublicID, &r.StartedAt, &r.DurationMs,
 		&r.DownloadMbps, &r.UploadMbps, &r.LatencyMs, &r.JitterMs,
-		&r.LoadedLatencyMs, &r.ClientIP, &r.UserAgent, &r.CreatedAt,
+		&r.LoadedLatencyMs, &r.ClientIP, &r.UserAgent, &isp, &r.CreatedAt,
 	); err != nil {
 		return nil, err
 	}
+	r.ISP = isp.String
 	return &r, nil
 }

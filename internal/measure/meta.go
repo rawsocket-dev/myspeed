@@ -5,14 +5,16 @@ import (
 	"fmt"
 	"net/http"
 
+	"github.com/seitzbg/speedtest/internal/asn"
 	"github.com/seitzbg/speedtest/internal/clientip"
 )
 
 // MetaConfig is the static config Meta and Trace handlers need.
 type MetaConfig struct {
-	Hostname  string // displayed as the "server" identifier
-	Version   string // app version string
-	IgnoreXFF bool   // forwarded to clientip.Resolve
+	Hostname  string      // displayed as the "server" identifier
+	Version   string      // app version string
+	IgnoreXFF bool        // forwarded to clientip.Resolve
+	ASN       *asn.Reader // nil-safe; nil/empty Reader skips ISP enrichment
 }
 
 // Meta returns a handler serving JSON metadata for our SPA.
@@ -20,10 +22,14 @@ func Meta(cfg MetaConfig) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		commonHeaders(w)
 		w.Header().Set("Content-Type", "application/json")
+		ip := clientip.Resolve(r, cfg.IgnoreXFF)
 		body := map[string]string{
-			"clientIp": clientip.Resolve(r, cfg.IgnoreXFF),
+			"clientIp": ip,
 			"hostname": cfg.Hostname,
 			"version":  cfg.Version,
+		}
+		if isp := cfg.ASN.Lookup(ip); isp != "" {
+			body["isp"] = isp
 		}
 		_ = json.NewEncoder(w).Encode(body)
 	})

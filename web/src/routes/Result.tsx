@@ -38,6 +38,9 @@ export default function Result() {
         <p className="text-sm text-slate-400">
           {new Date(data.started_at).toLocaleString()} • duration {(data.duration_ms / 1000).toFixed(1)}s
         </p>
+        {data.isp && (
+          <p className="text-sm text-slate-400">ISP: {data.isp}</p>
+        )}
       </header>
       <SpeedSummary download={data.download_mbps} upload={data.upload_mbps} />
       <StatCards

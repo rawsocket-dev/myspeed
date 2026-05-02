@@ -10,6 +10,7 @@ import (
 type Config struct {
 	Listen       string
 	DBPath       string
+	ASNDBPath    string
 	MaxDownBytes int64
 	MaxUpBytes   int64
 	IgnoreXFF    bool
@@ -21,8 +22,9 @@ type Config struct {
 // runtime; pass a map-backed lookup in tests to keep them hermetic.
 func Load(getenv func(string) string) (Config, error) {
 	c := Config{
-		Listen: def(getenv("SPEEDTEST_LISTEN"), ":8080"),
-		DBPath: def(getenv("SPEEDTEST_DB_PATH"), "/data/speedtest.db"),
+		Listen:    def(getenv("SPEEDTEST_LISTEN"), ":8080"),
+		DBPath:    def(getenv("SPEEDTEST_DB_PATH"), "/data/speedtest.db"),
+		ASNDBPath: def(getenv("SPEEDTEST_ASN_DB_PATH"), "/asn.mmdb"),
 		// 16 GiB caps. Responses are streamed from a 64 KiB shared zero
 		// buffer; reads/writes never materialise the full payload, so a
 		// bigger cap costs nothing in memory or disk. The frontend's

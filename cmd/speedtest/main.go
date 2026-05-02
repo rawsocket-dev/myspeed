@@ -11,6 +11,7 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/seitzbg/speedtest/internal/asn"
 	"github.com/seitzbg/speedtest/internal/config"
 	"github.com/seitzbg/speedtest/internal/db"
 	"github.com/seitzbg/speedtest/internal/server"
@@ -39,9 +40,12 @@ func main() {
 		os.Exit(1)
 	}
 
+	asnReader := asn.Open(cfg.ASNDBPath)
+	defer asnReader.Close()
+
 	srv := &http.Server{
 		Addr:              cfg.Listen,
-		Handler:           server.New(cfg, conn),
+		Handler:           server.New(cfg, conn, asnReader),
 		ReadHeaderTimeout: 10 * time.Second,
 		// No ReadTimeout/WriteTimeout: uploads/downloads can run for minutes.
 	}

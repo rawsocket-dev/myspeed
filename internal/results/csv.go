@@ -14,7 +14,7 @@ var csvHeader = []string{
 	"public_id", "started_at", "duration_ms",
 	"download_mbps", "upload_mbps",
 	"latency_ms", "jitter_ms", "loaded_latency_ms",
-	"user_agent", "created_at",
+	"user_agent", "isp", "created_at",
 }
 
 // writeCSV streams rows as CSV. client_ip is omitted (always — CSV export
@@ -40,6 +40,7 @@ func writeCSV(w io.Writer, rows []*db.Result) error {
 			strconv.FormatFloat(r.JitterMs, 'f', -1, 64),
 			loaded,
 			r.UserAgent,
+			r.ISP,
 			r.CreatedAt.UTC().Format(time.RFC3339),
 		}
 		if err := cw.Write(rec); err != nil {

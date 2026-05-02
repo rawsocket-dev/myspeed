@@ -140,6 +140,7 @@ export default function Home() {
           {meta && (
             <p className="text-sm text-slate-400">
               Testing from <span className="font-mono">{meta.clientIp}</span>
+              {meta.isp && <> · {meta.isp}</>}
             </p>
           )}
         </div>

@@ -12,12 +12,14 @@ export type Result = {
   user_agent: string;
   created_at: string;
   client_ip?: string; // present only with admin token
+  isp?: string;       // omitted when the ASN DB has no record / is unavailable
 };
 
 export type Meta = {
   clientIp: string;
   hostname: string;
   version: string;
+  isp?: string; // omitted when the ASN DB has no record / is unavailable
 };
 
 async function expectOk(res: Response): Promise<void> {

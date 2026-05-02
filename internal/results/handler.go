@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/google/uuid"
+	"github.com/seitzbg/speedtest/internal/asn"
 	"github.com/seitzbg/speedtest/internal/clientip"
 	"github.com/seitzbg/speedtest/internal/db"
 )
@@ -18,7 +19,8 @@ import (
 // Config is the runtime config the handler needs.
 type Config struct {
 	IgnoreXFF  bool
-	AdminToken string // if empty, client_ip is never exposed
+	AdminToken string      // if empty, client_ip is never exposed
+	ASN        *asn.Reader // nil-safe; nil/empty Reader skips ISP enrichment
 }
 
 // Handler returns the HTTP handler for /api/results*.
@@ -58,6 +60,7 @@ func post(conn *sql.DB, cfg Config) http.Handler {
 			writeJSON(w, http.StatusInternalServerError, map[string]string{"error": "uuid: " + err.Error()})
 			return
 		}
+		ip := clientip.Resolve(r, cfg.IgnoreXFF)
 		row := &db.Result{
 			PublicID:        pid.String(),
 			StartedAt:       b.StartedAt,
@@ -67,8 +70,9 @@ func post(conn *sql.DB, cfg Config) http.Handler {
 			LatencyMs:       b.LatencyMs,
 			JitterMs:        b.JitterMs,
 			LoadedLatencyMs: b.LoadedLatencyMs,
-			ClientIP:        clientip.Resolve(r, cfg.IgnoreXFF),
+			ClientIP:        ip,
 			UserAgent:       r.UserAgent(),
+			ISP:             cfg.ASN.Lookup(ip),
 		}
 		if err := db.Insert(conn, row); err != nil {
 			writeJSON(w, http.StatusServiceUnavailable, map[string]string{"error": "save failed: " + err.Error()})
@@ -104,6 +108,9 @@ func toAPI(r *db.Result, admin bool) map[string]any {
 		"loaded_latency_ms": r.LoadedLatencyMs,
 		"user_agent":        r.UserAgent,
 		"created_at":        r.CreatedAt.UTC().Format(time.RFC3339),
+	}
+	if r.ISP != "" {
+		out["isp"] = r.ISP
 	}
 	if admin {
 		out["client_ip"] = r.ClientIP

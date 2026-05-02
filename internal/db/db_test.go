@@ -38,7 +38,7 @@ func TestOpenAndMigrate(t *testing.T) {
 		"id": false, "public_id": false, "started_at": false,
 		"duration_ms": false, "download_mbps": false, "upload_mbps": false,
 		"latency_ms": false, "jitter_ms": false, "loaded_latency_ms": false,
-		"client_ip": false, "user_agent": false, "created_at": false,
+		"client_ip": false, "user_agent": false, "isp": false, "created_at": false,
 	}
 	for rows.Next() {
 		var cid int

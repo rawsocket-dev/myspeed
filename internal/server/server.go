@@ -5,18 +5,21 @@ import (
 	"net/http"
 	"os"
 
+	"github.com/seitzbg/speedtest/internal/asn"
 	"github.com/seitzbg/speedtest/internal/config"
 	"github.com/seitzbg/speedtest/internal/measure"
 	"github.com/seitzbg/speedtest/internal/results"
 )
 
-// New constructs the top-level HTTP handler combining all routes.
-func New(cfg config.Config, conn *sql.DB) http.Handler {
+// New constructs the top-level HTTP handler combining all routes. asnReader
+// may be nil; results.New treats a nil/empty reader as "ISP enrichment off".
+func New(cfg config.Config, conn *sql.DB, asnReader *asn.Reader) http.Handler {
 	hostname, _ := os.Hostname()
 	metaCfg := measure.MetaConfig{
 		Hostname:  hostname,
 		Version:   AppVersion,
 		IgnoreXFF: cfg.IgnoreXFF,
+		ASN:       asnReader,
 	}
 
 	mux := http.NewServeMux()
@@ -32,6 +35,7 @@ func New(cfg config.Config, conn *sql.DB) http.Handler {
 	mux.Handle("/api/", results.New(conn, results.Config{
 		IgnoreXFF:  cfg.IgnoreXFF,
 		AdminToken: cfg.AdminToken,
+		ASN:        asnReader,
 	}))
 
 	// Health.
