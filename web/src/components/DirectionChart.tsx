@@ -69,13 +69,17 @@ export default function DirectionChart({ samples, direction, active }: Props) {
       ],
       legend: { show: false },
       hooks: {
-        drawSeries: [
-          (u, sIdx) => {
-            if (sIdx !== 1) return;
+        // drawAxes fires after axes finish painting and before the series step in
+        // drawOrder. Setting shadow state here means the series stroke inherits
+        // the glow while axes/grid stay un-glowed.
+        drawAxes: [
+          (u) => {
             u.ctx.shadowColor = shadowColor;
             u.ctx.shadowBlur = 6;
           },
         ],
+        // Reset on the post-draw hook so the shadow doesn't bleed into other
+        // canvas operations or persist into the next frame's axis pass.
         draw: [
           (u) => {
             u.ctx.shadowColor = 'transparent';
