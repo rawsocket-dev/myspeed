@@ -37,3 +37,18 @@ html, body, #root { height: 100%; }
     animation: none;
   }
 }
+
+/* Chart cursor: pulses the latest-sample dot in DirectionChart's overlay. */
+@keyframes chart-cursor-pulse {
+  0%, 100% { r: 2.6; opacity: 0.85; }
+  50%      { r: 3.6; opacity: 1; }
+}
+.chart-cursor {
+  animation: chart-cursor-pulse 1.4s ease-in-out infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .chart-cursor {
+    animation: none;
+  }
+}
