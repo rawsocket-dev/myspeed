@@ -1,4 +1,4 @@
-import { useEffect, useRef } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import uPlot, { type AlignedData, type Options } from 'uplot';
 import type { LiveSample, Direction } from '../lib/speedtest';
 import { formatMbps, formatScale } from '../lib/format';
@@ -41,6 +41,11 @@ export default function DirectionChart({ samples, direction, active, peak }: Pro
   const containerRef = useRef<HTMLDivElement>(null);
   const plotRef = useRef<uPlot | null>(null);
   const peakRef = useRef(peak);
+  const [cursor, setCursor] = useState<{ x: number; y: number; mbps: number } | null>(null);
+  // Latest in-direction sample's data values (NOT pixel coords). Held in a
+  // ref so the resize listener can re-derive pixel positions without needing
+  // to re-register on every sample push.
+  const cursorDataRef = useRef<{ t: number; mbps: number } | null>(null);
   const v = VARIANT[direction];
 
   useEffect(() => {
@@ -152,9 +157,21 @@ export default function DirectionChart({ samples, direction, active, peak }: Pro
     plotRef.current = new uPlot(opts, [[], []], containerRef.current);
 
     const onResize = () => {
-      if (plotRef.current && containerRef.current) {
-        plotRef.current.setSize({ width: containerRef.current.clientWidth, height: 160 });
+      if (!plotRef.current || !containerRef.current) return;
+      plotRef.current.setSize({ width: containerRef.current.clientWidth, height: 160 });
+      // Re-derive the cursor's pixel position against the new bbox. Reads
+      // data values from cursorDataRef so this listener doesn't need to be
+      // re-registered when samples change.
+      const data = cursorDataRef.current;
+      if (data == null) {
+        setCursor(null);
+        return;
       }
+      setCursor({
+        x: plotRef.current.valToPos(data.t, 'x'),
+        y: plotRef.current.valToPos(data.mbps, 'y'),
+        mbps: data.mbps,
+      });
     };
     window.addEventListener('resize', onResize);
     return () => {
@@ -164,8 +181,6 @@ export default function DirectionChart({ samples, direction, active, peak }: Pro
     };
   }, [direction]);
 
-  // Push new data on samples change. Only this direction's samples are emitted;
-  // off-direction samples become null so uPlot leaves the appropriate gap.
   useEffect(() => {
     if (!plotRef.current) return;
     // Rebuilds both arrays each render. Fine at the expected ≤200 samples/run;
@@ -173,13 +188,34 @@ export default function DirectionChart({ samples, direction, active, peak }: Pro
     // rebuilding (track a length ref and splice the tail).
     const xs: number[] = [];
     const ys: (number | null)[] = [];
+    let lastT: number | null = null;
+    let lastMbps: number | null = null;
     for (const s of samples) {
       xs.push(s.t / 1000);
-      ys.push(s.direction === direction ? s.mbps : null);
+      if (s.direction === direction) {
+        ys.push(s.mbps);
+        lastT = s.t / 1000;
+        lastMbps = s.mbps;
+      } else {
+        ys.push(null);
+      }
     }
     // uPlot's AlignedData type is narrower than its runtime contract;
     // nulls are valid gap markers for off-direction samples.
     plotRef.current.setData([xs, ys] as AlignedData);
+
+    if (lastT != null && lastMbps != null) {
+      // valToPos with the canPxOut flag *omitted* (defaults to false) returns
+      // CSS-pixel coordinates relative to the chart's outer rect — the same
+      // coordinate space the absolute-positioned overlay SVG lives in.
+      const x = plotRef.current.valToPos(lastT, 'x');
+      const y = plotRef.current.valToPos(lastMbps, 'y');
+      cursorDataRef.current = { t: lastT, mbps: lastMbps };
+      setCursor({ x, y, mbps: lastMbps });
+    } else {
+      cursorDataRef.current = null;
+      setCursor(null);
+    }
   }, [samples, direction]);
 
   return (
@@ -201,7 +237,51 @@ export default function DirectionChart({ samples, direction, active, peak }: Pro
           </span>
         )}
       </div>
-      <div ref={containerRef} className="w-full" />
+      <div className="relative w-full">
+        <div ref={containerRef} className="w-full" />
+        {cursor && (
+          <svg
+            className="absolute inset-0 pointer-events-none overflow-visible"
+            aria-hidden
+          >
+            {/* Vertical "now" dashed line from cursor down to the chart bottom. */}
+            <line
+              x1={cursor.x}
+              y1={cursor.y}
+              x2={cursor.x}
+              y2={150 /* chart canvas is 160 px tall; stop a hair short of the x-axis */}
+              stroke="rgba(248, 250, 252, 0.18)"
+              strokeWidth={1}
+              strokeDasharray="2 3"
+            />
+            {/* Glowing pulsing cursor dot. CSS keyframe lands in Task 7. */}
+            <circle
+              cx={cursor.x}
+              cy={cursor.y}
+              r={3.5}
+              className="chart-cursor"
+              fill={v.accent}
+              style={{ filter: `drop-shadow(0 0 4px ${v.accent})` }}
+            />
+            {/* Current-Mbps text floating above the dot, with a dark stroke
+                so it stays readable when it crosses the line/fill. */}
+            <text
+              x={cursor.x}
+              y={cursor.y - 8}
+              textAnchor="middle"
+              fontSize={9}
+              fontFamily="ui-monospace, Menlo, monospace"
+              fontWeight={600}
+              fill="#e2e8f0"
+              stroke="#050912"
+              strokeWidth={3}
+              paintOrder="stroke"
+            >
+              {formatMbps(cursor.mbps)}
+            </text>
+          </svg>
+        )}
+      </div>
     </div>
   );
 }
