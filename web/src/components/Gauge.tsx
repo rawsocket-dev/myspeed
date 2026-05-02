@@ -3,6 +3,7 @@
 // (breathing glow, pulse dot, smooth needle tween, prefers-reduced-motion)
 // is added in later tasks.
 import type React from 'react';
+import { useEffect, useRef, useState } from 'react';
 
 // Aligns with `Direction` from speedtest.ts — same vocabulary, no extra
 // translation in Home.tsx.
@@ -107,18 +108,90 @@ function formatScale(n: number): string {
   return Math.round(n).toString();
 }
 
+// useTweenedAngle smooths abrupt prop changes into an exponential approach
+// toward the target angle. Time constant ~200ms (alpha = 1 - exp(-dt/tau))
+// per frame. When prefers-reduced-motion is set, the hook returns the
+// target unchanged. Refs hold the live target/displayed values so the rAF
+// loop sees the latest target without re-running the effect on every input
+// change.
+function useTweenedAngle(target: number): number {
+  const [displayed, setDisplayed] = useState(target);
+  const targetRef = useRef(target);
+  const displayedRef = useRef(target);
+  const rafRef = useRef<number | null>(null);
+  const lastT = useRef<number>(performance.now());
+  const reduceMotionRef = useRef(false);
+
+  // Track the user's reduced-motion preference. Polled on every effect run
+  // via the ref so the rAF loop can early-exit if the preference flips
+  // during a session.
+  useEffect(() => {
+    const m = window.matchMedia('(prefers-reduced-motion: reduce)');
+    reduceMotionRef.current = m.matches;
+    const onChange = () => { reduceMotionRef.current = m.matches; };
+    m.addEventListener('change', onChange);
+    return () => m.removeEventListener('change', onChange);
+  }, []);
+
+  // On every target change, keep the ref current. Start the rAF loop if it
+  // isn't already running. The loop self-terminates when within 0.05° of
+  // the target.
+  useEffect(() => {
+    targetRef.current = target;
+
+    if (reduceMotionRef.current) {
+      displayedRef.current = target;
+      setDisplayed(target);
+      return;
+    }
+    if (rafRef.current != null) return;
+
+    const tau = 200; // ms
+    lastT.current = performance.now();
+
+    const tick = (now: number) => {
+      const dt = Math.max(0, now - lastT.current);
+      lastT.current = now;
+      const alpha = 1 - Math.exp(-dt / tau);
+      const next = displayedRef.current + (targetRef.current - displayedRef.current) * alpha;
+      if (Math.abs(targetRef.current - next) < 0.05) {
+        displayedRef.current = targetRef.current;
+        setDisplayed(targetRef.current);
+        rafRef.current = null;
+        return;
+      }
+      displayedRef.current = next;
+      setDisplayed(next);
+      rafRef.current = requestAnimationFrame(tick);
+    };
+
+    rafRef.current = requestAnimationFrame(tick);
+  }, [target]);
+
+  // Cancel any in-flight rAF on unmount.
+  useEffect(() => {
+    return () => {
+      if (rafRef.current != null) cancelAnimationFrame(rafRef.current);
+      rafRef.current = null;
+    };
+  }, []);
+
+  return displayed;
+}
+
 export default function Gauge({ value, peak, max, label, active, variant }: Props) {
   const v = VARIANT_STYLES[variant];
   const start = pt(START);
   const end = pt(END);
-  const angle = angleFor(value, max);
-  const needle = pt(angle);
+  const targetAngle = angleFor(value, max);
+  const displayedAngle = useTweenedAngle(targetAngle);
+  const needle = pt(displayedAngle);
   const peakAngle = peak > 0 ? angleFor(peak, max) : null;
 
   const trackPath = `M ${start.x} ${start.y} A ${R} ${R} 0 1 1 ${end.x} ${end.y}`;
   const arcPath = (() => {
-    const tip = pt(angle);
-    const largeArc = angle - START > 180 ? 1 : 0;
+    const tip = pt(displayedAngle);
+    const largeArc = displayedAngle - START > 180 ? 1 : 0;
     return `M ${start.x} ${start.y} A ${R} ${R} 0 ${largeArc} 1 ${tip.x} ${tip.y}`;
   })();
 
