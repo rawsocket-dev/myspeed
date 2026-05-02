@@ -79,9 +79,13 @@ function selectMeasurements(probeMbps: number): Measurement[] {
     downloads.push({ type: 'download', bytes: 4e8, count: 3 });
     uploads.push({ type: 'upload', bytes: 1e8, count: 3 });
   } else if (probeMbps >= 5000 && probeMbps < 20000) {
-    downloads.push({ type: 'download', bytes: 4e8, count: 12 });
+    // Sized so a 10Gbps link sees ~10s saturated download and ~5s upload —
+    // long enough to ride out TCP slow-start on each parallel stream and
+    // produce a stable reading. Smaller tiers above are kept for the ramp.
+    downloads.push({ type: 'download', bytes: 4e8, count: 24 });
     uploads.push({ type: 'upload', bytes: 1e8, count: 4 });
     uploads.push({ type: 'upload', bytes: 2.5e8, count: 4 });
+    uploads.push({ type: 'upload', bytes: 4e8, count: 6 });
   } else if (probeMbps >= 20000) {
     downloads.push({ type: 'download', bytes: 4e8, count: 24 });
     uploads.push({ type: 'upload', bytes: 2.5e8, count: 4 });
