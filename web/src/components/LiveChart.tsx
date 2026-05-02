@@ -1,10 +1,11 @@
 import { useEffect, useRef } from 'react';
 import uPlot, { type AlignedData, type Options } from 'uplot';
+import type { LiveSample } from '../lib/speedtest';
 
 type Props = {
-  /** Aligned series: [time-seconds-from-start, mbps] */
-  samples: { t: number; mbps: number }[];
-  /** Visual max for the y-axis */
+  /** Direction-tagged samples; series are split into download/upload. */
+  samples: LiveSample[];
+  /** Visual max for the y-axis (auto if not set). */
   yMax?: number;
 };
 
@@ -17,7 +18,7 @@ export default function LiveChart({ samples, yMax }: Props) {
     if (!containerRef.current) return;
     const opts: Options = {
       width: containerRef.current.clientWidth,
-      height: 180,
+      height: 200,
       padding: [8, 8, 8, 8],
       scales: {
         x: { time: false },
@@ -28,21 +29,29 @@ export default function LiveChart({ samples, yMax }: Props) {
         { stroke: '#94a3b8', grid: { stroke: '#1e293b' }, label: 'Mbps' },
       ],
       series: [
-        {},
+        {}, // x
         {
-          label: 'Mbps',
+          label: 'Download',
           stroke: '#38bdf8',
           width: 2,
           fill: 'rgba(56,189,248,0.12)',
+          spanGaps: false,
+        },
+        {
+          label: 'Upload',
+          stroke: '#a78bfa',
+          width: 2,
+          fill: 'rgba(167,139,250,0.12)',
+          spanGaps: false,
         },
       ],
     };
-    const data: AlignedData = [[], []];
+    const data: AlignedData = [[], [], []];
     plotRef.current = new uPlot(opts, data, containerRef.current);
 
     const onResize = () => {
       if (plotRef.current && containerRef.current) {
-        plotRef.current.setSize({ width: containerRef.current.clientWidth, height: 180 });
+        plotRef.current.setSize({ width: containerRef.current.clientWidth, height: 200 });
       }
     };
     window.addEventListener('resize', onResize);
@@ -53,12 +62,27 @@ export default function LiveChart({ samples, yMax }: Props) {
     };
   }, [yMax]);
 
-  // Push new data on samples change.
+  // Push new data on samples change. Each sample contributes to one series
+  // (down or up) and contributes null to the other so uPlot leaves a gap.
   useEffect(() => {
     if (!plotRef.current) return;
-    const xs = samples.map((s) => s.t / 1000);
-    const ys = samples.map((s) => s.mbps);
-    plotRef.current.setData([xs, ys] as AlignedData);
+    const xs: number[] = [];
+    const downs: (number | null)[] = [];
+    const ups: (number | null)[] = [];
+    for (const s of samples) {
+      xs.push(s.t / 1000);
+      if (s.direction === 'down') {
+        downs.push(s.mbps);
+        ups.push(null);
+      } else if (s.direction === 'up') {
+        downs.push(null);
+        ups.push(s.mbps);
+      } else {
+        downs.push(null);
+        ups.push(null);
+      }
+    }
+    plotRef.current.setData([xs, downs, ups] as AlignedData);
   }, [samples]);
 
   return <div ref={containerRef} className="w-full" />;

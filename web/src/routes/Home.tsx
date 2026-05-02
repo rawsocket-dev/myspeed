@@ -14,6 +14,14 @@ type State =
   | { kind: 'done'; final: FinalResults; samples: LiveSample[]; publicId: string }
   | { kind: 'error'; message: string };
 
+// niceMax rounds the gauge ceiling up to a tidy number so the dial scale
+// reads naturally regardless of whether the link is 50 Mbps or 25 Gbps.
+function niceMax(seen: number): number {
+  const ladder = [100, 250, 500, 1000, 2500, 5000, 10000, 25000, 50000, 100000];
+  for (const v of ladder) if (seen <= v) return v;
+  return ladder[ladder.length - 1];
+}
+
 export default function Home() {
   const [state, setState] = useState<State>({ kind: 'idle' });
   const [meta, setMeta] = useState<Meta | null>(null);
@@ -89,7 +97,29 @@ export default function Home() {
         : { downloadMbps: 0, uploadMbps: 0, latencyMs: 0, jitterMs: 0, loadedLatencyMs: null };
 
   const samples = state.kind === 'running' || state.kind === 'done' ? state.samples : [];
-  const liveMbps = samples.length > 0 ? samples[samples.length - 1].mbps : 0;
+
+  // Derive per-direction live values from the sample stream.
+  let currentDown = 0;
+  let currentUp = 0;
+  let activeDirection: 'down' | 'up' | null = null;
+  for (const s of samples) {
+    if (s.direction === 'down') {
+      currentDown = s.mbps;
+      activeDirection = 'down';
+    } else if (s.direction === 'up') {
+      currentUp = s.mbps;
+      activeDirection = 'up';
+    }
+  }
+  // Final values (after test) come from FinalResults.
+  if (state.kind === 'done') {
+    currentDown = state.final.download_mbps;
+    currentUp = state.final.upload_mbps;
+    activeDirection = null;
+  }
+  // Auto-scale the gauge max so even 10G+ links don't peg it.
+  const seenMax = Math.max(currentDown, currentUp, 100);
+  const gaugeMax = niceMax(seenMax);
 
   return (
     <div className="max-w-4xl mx-auto p-6 space-y-6">
@@ -112,8 +142,23 @@ export default function Home() {
         </button>
       </header>
 
-      <div className="rounded-xl bg-slate-900/60 border border-slate-800 p-6 flex flex-col items-center gap-4">
-        <Gauge value={liveMbps} label={state.kind === 'running' ? state.phase : 'Mbps'} />
+      <div className="rounded-xl bg-slate-900/60 border border-slate-800 p-6 flex flex-col items-center gap-6">
+        <div className="grid grid-cols-2 gap-8 w-full">
+          <Gauge
+            value={currentDown}
+            max={gaugeMax}
+            label="Download"
+            color="#38bdf8"
+            active={activeDirection === 'down'}
+          />
+          <Gauge
+            value={currentUp}
+            max={gaugeMax}
+            label="Upload"
+            color="#a78bfa"
+            active={activeDirection === 'up'}
+          />
+        </div>
         <div className="w-full">
           <LiveChart samples={samples} />
         </div>

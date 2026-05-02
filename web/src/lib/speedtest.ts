@@ -4,11 +4,15 @@
 
 import SpeedTest, { type Results, type ConfigOptions } from '@cloudflare/speedtest';
 
+export type Direction = 'down' | 'up' | 'none';
+
 export type LiveSample = {
   // unix ms since the test started
   t: number;
-  // current measured Mbps (download phase) or Mbps up (upload phase) or 0 otherwise
+  // current measured Mbps for the direction below
   mbps: number;
+  // which gauge / chart series this sample belongs to
+  direction: Direction;
 };
 
 export type RunOptions = {
@@ -43,49 +47,43 @@ type Measurement = NonNullable<ConfigOptions['measurements']>[number];
 //   <20 Gbps   : add 1 GB down (x3) and 1 GB up (x2)
 //   ≥20 Gbps   : add 4 GB down and 2 GB up
 function selectMeasurements(probeMbps: number): Measurement[] {
-  // Cloudflare's default sequence (minus packetLoss steps), in order of
-  // increasing size. The library uses earlier results to bootstrap later
-  // measurements' bandwidth statistics, so we keep the full ramp.
-  const base: Measurement[] = [
-    { type: 'latency', numPackets: 20 },
+  // All latency first, then ALL downloads (smallest to largest), then
+  // ALL uploads (smallest to largest). This makes the UI's progression
+  // obvious — "download phase, then upload phase" — instead of the
+  // Cloudflare-default interleave that flips between directions.
+  const downloads: Measurement[] = [
     { type: 'download', bytes: 1e6, count: 8 },
-    { type: 'upload', bytes: 1e5, count: 8 },
-    { type: 'upload', bytes: 1e6, count: 6 },
     { type: 'download', bytes: 1e7, count: 6 },
-    { type: 'upload', bytes: 1e7, count: 4 },
     { type: 'download', bytes: 2.5e7, count: 4 },
-    { type: 'upload', bytes: 2.5e7, count: 4 },
     { type: 'download', bytes: 1e8, count: 3 },
-    { type: 'upload', bytes: 5e7, count: 3 },
     { type: 'download', bytes: 2.5e8, count: 2 },
   ];
-
-  if (probeMbps < 500) return base;
-
-  if (probeMbps < 5000) {
-    return [
-      ...base,
-      { type: 'upload', bytes: 1e8, count: 2 },
-      { type: 'download', bytes: 5e8, count: 2 },
-    ];
-  }
-
-  if (probeMbps < 20000) {
-    return [
-      ...base,
-      { type: 'upload', bytes: 5e8, count: 2 },
-      { type: 'download', bytes: 1e9, count: 3 },
-      { type: 'upload', bytes: 1e9, count: 2 },
-    ];
-  }
-
-  // ≥20 Gbps
-  return [
-    ...base,
-    { type: 'upload', bytes: 1e9, count: 2 },
-    { type: 'download', bytes: 4e9, count: 2 },
-    { type: 'upload', bytes: 2e9, count: 2 },
+  const uploads: Measurement[] = [
+    { type: 'upload', bytes: 1e5, count: 8 },
+    { type: 'upload', bytes: 1e6, count: 6 },
+    { type: 'upload', bytes: 1e7, count: 4 },
+    { type: 'upload', bytes: 2.5e7, count: 4 },
+    { type: 'upload', bytes: 5e7, count: 3 },
   ];
+
+  if (probeMbps >= 500 && probeMbps < 5000) {
+    downloads.push({ type: 'download', bytes: 5e8, count: 2 });
+    uploads.push({ type: 'upload', bytes: 1e8, count: 2 });
+  } else if (probeMbps >= 5000 && probeMbps < 20000) {
+    downloads.push({ type: 'download', bytes: 5e8, count: 2 });
+    downloads.push({ type: 'download', bytes: 1e9, count: 3 });
+    uploads.push({ type: 'upload', bytes: 1e8, count: 2 });
+    uploads.push({ type: 'upload', bytes: 5e8, count: 2 });
+    uploads.push({ type: 'upload', bytes: 1e9, count: 2 });
+  } else if (probeMbps >= 20000) {
+    downloads.push({ type: 'download', bytes: 1e9, count: 2 });
+    downloads.push({ type: 'download', bytes: 4e9, count: 2 });
+    uploads.push({ type: 'upload', bytes: 5e8, count: 2 });
+    uploads.push({ type: 'upload', bytes: 1e9, count: 2 });
+    uploads.push({ type: 'upload', bytes: 2e9, count: 2 });
+  }
+
+  return [{ type: 'latency', numPackets: 20 }, ...downloads, ...uploads];
 }
 
 // runEngine constructs an engine, plays it once, and resolves to the final
@@ -140,10 +138,11 @@ export async function run(opts: RunOptions): Promise<FinalResults> {
   opts.onPhase('probe');
   const probeResults = await runEngine(probeMeasurements, (r, type) => {
     opts.onPhase(`probe:${type}`);
-    let mbps = 0;
-    if (type === 'download') mbps = toMbps(r.getDownloadBandwidth());
-    else if (type === 'upload') mbps = toMbps(r.getUploadBandwidth());
-    opts.onSample({ t: Date.now() - start, mbps });
+    if (type === 'download') {
+      opts.onSample({ t: Date.now() - start, mbps: toMbps(r.getDownloadBandwidth()), direction: 'down' });
+    } else if (type === 'upload') {
+      opts.onSample({ t: Date.now() - start, mbps: toMbps(r.getUploadBandwidth()), direction: 'up' });
+    }
   });
 
   const probeDown = toMbps(probeResults.getDownloadBandwidth());
@@ -155,10 +154,11 @@ export async function run(opts: RunOptions): Promise<FinalResults> {
   const measurements = selectMeasurements(probeMbps);
   const main = await runEngine(measurements, (r, type) => {
     opts.onPhase(type);
-    let mbps = 0;
-    if (type === 'download') mbps = toMbps(r.getDownloadBandwidth());
-    else if (type === 'upload') mbps = toMbps(r.getUploadBandwidth());
-    opts.onSample({ t: Date.now() - start, mbps });
+    if (type === 'download') {
+      opts.onSample({ t: Date.now() - start, mbps: toMbps(r.getDownloadBandwidth()), direction: 'down' });
+    } else if (type === 'upload') {
+      opts.onSample({ t: Date.now() - start, mbps: toMbps(r.getUploadBandwidth()), direction: 'up' });
+    }
   });
 
   // Final numbers: take the better of probe and main for each direction
