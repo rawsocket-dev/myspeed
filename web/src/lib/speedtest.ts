@@ -26,6 +26,9 @@ export type FinalResults = {
   latency_ms: number;
   jitter_ms: number;
   loaded_latency_ms: number | null;
+  /** Per-packet idle-latency samples (ms). Empty if the run aborted before
+   *  the latency phase produced points. Not persisted to the server. */
+  latency_points: number[];
   duration_ms: number;
 };
 
@@ -177,6 +180,7 @@ export async function run(opts: RunOptions): Promise<FinalResults> {
     latency_ms: main.getUnloadedLatency() ?? probeResults.getUnloadedLatency() ?? 0,
     jitter_ms: main.getUnloadedJitter() ?? probeResults.getUnloadedJitter() ?? 0,
     loaded_latency_ms: main.getDownLoadedLatency() ?? null,
+    latency_points: main.getUnloadedLatencyPoints?.() ?? probeResults.getUnloadedLatencyPoints?.() ?? [],
     duration_ms: Date.now() - start,
   };
 }
