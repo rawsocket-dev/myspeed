@@ -5,6 +5,7 @@ import ActivityHeatmap from './ActivityHeatmap';
 import SpeedTimeSeries from './SpeedTimeSeries';
 import TopIpsBar from './TopIpsBar';
 import HourOfDayBar from './HourOfDayBar';
+import AdminTable from './AdminTable';
 
 type Props = {
   onLogout: () => void;
@@ -54,7 +55,12 @@ export default function AdminDashboard({ onLogout }: Props) {
             <TopIpsBar rows={rows} onIpClick={setFilter} />
             <HourOfDayBar rows={rows} />
           </div>
-          {filter && <div className="text-xs text-slate-500">filter: {filter}</div>}
+          <AdminTable
+            rows={rows}
+            filter={filter}
+            setFilter={setFilter}
+            onDelete={(id) => setRows((rs) => (rs ? rs.filter((x) => x.public_id !== id) : rs))}
+          />
         </>
       )}
     </div>
