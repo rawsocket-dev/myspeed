@@ -1,0 +1,45 @@
+import { useEffect, useState } from 'react';
+import { listResults, type Result } from '../../api';
+
+type Props = {
+  onLogout: () => void;
+};
+
+export default function AdminDashboard({ onLogout }: Props) {
+  const [rows, setRows] = useState<Result[] | null>(null);
+  const [error, setError] = useState<string | null>(null);
+
+  useEffect(() => {
+    let cancelled = false;
+    listResults(200)
+      .then((rs) => !cancelled && setRows(rs))
+      .catch((e) => !cancelled && setError(String(e?.message ?? e)));
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  return (
+    <div className="max-w-6xl mx-auto p-6 space-y-6">
+      <header className="flex items-center justify-between">
+        <h1 className="text-3xl font-semibold">Admin</h1>
+        <button
+          onClick={onLogout}
+          className="rounded bg-slate-800 hover:bg-slate-700 px-4 py-2 text-sm"
+        >
+          Log out
+        </button>
+      </header>
+
+      {error && (
+        <div className="rounded bg-rose-900/40 border border-rose-700 p-3 text-sm">
+          Failed to load results: {error}
+        </div>
+      )}
+
+      {rows === null && !error && <div className="text-sm text-slate-400">Loading…</div>}
+
+      {rows && <div className="text-sm text-slate-400">Loaded {rows.length} rows.</div>}
+    </div>
+  );
+}
