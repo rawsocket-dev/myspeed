@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { listResults, type Result } from '../../api';
 import KpiStrip from './KpiStrip';
 import ActivityHeatmap from './ActivityHeatmap';
+import SpeedTimeSeries from './SpeedTimeSeries';
 
 type Props = {
   onLogout: () => void;
@@ -46,6 +47,7 @@ export default function AdminDashboard({ onLogout }: Props) {
         <>
           <KpiStrip rows={rows} />
           <ActivityHeatmap rows={rows} onDayClick={(d) => setFilter(`date:${d}`)} />
+          <SpeedTimeSeries rows={rows} />
           {filter && <div className="text-xs text-slate-500">filter: {filter}</div>}
         </>
       )}
