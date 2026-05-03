@@ -26,8 +26,8 @@ export default function AdminLogin({ onLogin }: Props) {
       } else {
         setError('Invalid token.');
       }
-    } catch (e: any) {
-      setError(String(e?.message ?? e));
+    } catch (e: unknown) {
+      setError(e instanceof Error ? e.message : String(e));
     } finally {
       setBusy(false);
     }

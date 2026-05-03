@@ -13,7 +13,7 @@ export default function AdminDashboard({ onLogout }: Props) {
     let cancelled = false;
     listResults(200)
       .then((rs) => !cancelled && setRows(rs))
-      .catch((e) => !cancelled && setError(String(e?.message ?? e)));
+      .catch((e: unknown) => !cancelled && setError(e instanceof Error ? e.message : String(e)));
     return () => {
       cancelled = true;
     };
