@@ -143,15 +143,23 @@ describe('topIps', () => {
   });
 
   it('respects the limit', () => {
-    const rs = ['a', 'b', 'c', 'd'].flatMap((ip) => [row({ client_ip: ip })]);
+    const rs = ['a', 'b', 'c', 'd'].map((ip) => row({ client_ip: ip }));
     expect(topIps(rs, 2)).toHaveLength(2);
   });
 
-  it('takes ISP from the most recent row for a given IP', () => {
+  it('updates ISP from a newer row when that newer row has one', () => {
     const rs = [
       row({ client_ip: '1.1.1.1', isp: 'Old ISP', started_at: '2026-05-01T12:00:00Z' }),
       row({ client_ip: '1.1.1.1', isp: 'New ISP', started_at: '2026-05-02T12:00:00Z' }),
     ];
     expect(topIps(rs, 1)[0].isp).toBe('New ISP');
+  });
+
+  it('keeps last known ISP when a newer row has undefined isp', () => {
+    const rs = [
+      row({ client_ip: '1.1.1.1', isp: 'Comcast', started_at: '2026-05-01T12:00:00Z' }),
+      row({ client_ip: '1.1.1.1', isp: undefined, started_at: '2026-05-02T12:00:00Z' }),
+    ];
+    expect(topIps(rs, 1)[0].isp).toBe('Comcast');
   });
 });

@@ -81,7 +81,6 @@ function ymd(d: Date): string {
   return `${y}-${m}-${day}`;
 }
 
-
 export function hourlyCounts(rows: Result[]): number[] {
   const out = new Array<number>(24).fill(0);
   for (const r of rows) {
@@ -103,6 +102,8 @@ export function topIps(
     if (!cur) {
       map.set(r.client_ip, { ip: r.client_ip, count: 1, lastSeen: r.started_at, isp: r.isp });
     } else {
+      // ISP follows the most-recent row that *has* one. A newer row without
+      // an ISP (e.g., transient ASN-DB miss) keeps the last known value.
       cur.count++;
       if (r.started_at > cur.lastSeen) {
         cur.lastSeen = r.started_at;
@@ -113,6 +114,7 @@ export function topIps(
   return [...map.values()]
     .sort((a, b) => {
       if (b.count !== a.count) return b.count - a.count;
+      // lastSeen is RFC3339 UTC (fixed width) — lexicographic order ≡ chronological.
       if (b.lastSeen > a.lastSeen) return 1;
       if (b.lastSeen < a.lastSeen) return -1;
       return 0;
