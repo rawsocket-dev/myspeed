@@ -76,7 +76,10 @@ describe('uniqueIpsThisWeek', () => {
 });
 
 describe('dailyCounts', () => {
-  const now = new Date('2026-05-08T12:00:00Z');
+  // Use a local-time `now` (no Z) so the function's local-day anchoring is
+  // deterministic regardless of host TZ. Row timestamps are also local
+  // (no Z) so they bucket to the obvious day.
+  const now = new Date('2026-05-08T12:00:00');
   it('returns exactly N entries oldest-first', () => {
     const out = dailyCounts([], 3, now);
     expect(out.map((d) => d.date)).toEqual(['2026-05-06', '2026-05-07', '2026-05-08']);
@@ -85,9 +88,9 @@ describe('dailyCounts', () => {
 
   it('buckets by local Y-M-D', () => {
     const rs = [
-      row({ started_at: '2026-05-08T01:00:00Z' }),
-      row({ started_at: '2026-05-08T02:00:00Z' }),
-      row({ started_at: '2026-05-07T05:00:00Z' }),
+      row({ started_at: '2026-05-08T01:00:00' }),
+      row({ started_at: '2026-05-08T02:00:00' }),
+      row({ started_at: '2026-05-07T05:00:00' }),
     ];
     const out = dailyCounts(rs, 3, now);
     expect(out.find((d) => d.date === '2026-05-08')!.count).toBe(2);

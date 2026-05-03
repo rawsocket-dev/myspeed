@@ -50,36 +50,34 @@ export function uniqueIpsThisWeek(rows: Result[], now: Date = new Date()): numbe
   return ips.size;
 }
 
-// Returns exactly `days` entries, oldest first, keyed by UTC YYYY-MM-DD.
-// All timestamps in Result are UTC ISO strings, so we bucket by UTC date to
-// ensure results are identical regardless of the host timezone.
+// Returns exactly `days` entries, oldest first, keyed by local YYYY-MM-DD.
 export function dailyCounts(
   rows: Result[],
   days: number,
   now: Date = new Date(),
 ): Array<{ date: string; count: number }> {
-  // Anchor to UTC midnight of today.
-  const todayMs =
-    Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate());
+  const today = new Date(now.getFullYear(), now.getMonth(), now.getDate());
   const out: Array<{ date: string; count: number }> = [];
   const idx = new Map<string, number>();
   for (let i = days - 1; i >= 0; i--) {
-    const key = ymdUtc(new Date(todayMs - i * 24 * 60 * 60 * 1000));
+    const d = new Date(today);
+    d.setDate(d.getDate() - i);
+    const key = ymd(d);
     idx.set(key, out.length);
     out.push({ date: key, count: 0 });
   }
   for (const r of rows) {
-    const key = ymdUtc(new Date(r.started_at));
+    const key = ymd(new Date(r.started_at));
     const i = idx.get(key);
     if (i !== undefined) out[i].count++;
   }
   return out;
 }
 
-function ymdUtc(d: Date): string {
-  const y = d.getUTCFullYear();
-  const m = String(d.getUTCMonth() + 1).padStart(2, '0');
-  const day = String(d.getUTCDate()).padStart(2, '0');
+function ymd(d: Date): string {
+  const y = d.getFullYear();
+  const m = String(d.getMonth() + 1).padStart(2, '0');
+  const day = String(d.getDate()).padStart(2, '0');
   return `${y}-${m}-${day}`;
 }
 
