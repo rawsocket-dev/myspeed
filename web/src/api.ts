@@ -1,4 +1,11 @@
 // API client for /api/results* and /__meta. Throws on non-2xx.
+//
+// Read paths (listResults, getResult) use authedFetch so an admin token in
+// localStorage is automatically attached. The public Home and Result pages
+// don't display client_ip even when it's present in the response, so this
+// is invisible to anonymous visitors.
+
+import { authedFetch } from './lib/admin';
 
 export type Result = {
   public_id: string;
@@ -48,14 +55,14 @@ export async function postResult(input: ResultInput): Promise<Result> {
 }
 
 export async function listResults(limit = 50): Promise<Result[]> {
-  const res = await fetch(`/api/results?limit=${limit}`);
+  const res = await authedFetch(`/api/results?limit=${limit}`);
   await expectOk(res);
   const body = await res.json();
   return body.results ?? [];
 }
 
 export async function getResult(publicId: string): Promise<Result> {
-  const res = await fetch(`/api/results/${encodeURIComponent(publicId)}`);
+  const res = await authedFetch(`/api/results/${encodeURIComponent(publicId)}`);
   await expectOk(res);
   return res.json();
 }
@@ -63,4 +70,17 @@ export async function getResult(publicId: string): Promise<Result> {
 export async function deleteResult(publicId: string): Promise<void> {
   const res = await fetch(`/api/results/${encodeURIComponent(publicId)}`, { method: 'DELETE' });
   await expectOk(res);
+}
+
+// verifyAdmin probes /api/admin/verify with an explicit Bearer (the token
+// being verified isn't yet in localStorage during the login flow).
+export async function verifyAdmin(token: string): Promise<'ok' | 'invalid' | 'disabled'> {
+  const res = await fetch('/api/admin/verify', {
+    headers: { Authorization: `Bearer ${token}` },
+  });
+  if (res.status === 200) return 'ok';
+  if (res.status === 401) return 'invalid';
+  if (res.status === 503) return 'disabled';
+  const text = await res.text().catch(() => '');
+  throw new Error(`verifyAdmin: ${res.status} ${res.statusText}: ${text}`);
 }
