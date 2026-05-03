@@ -42,6 +42,9 @@ func verify(cfg Config) http.Handler {
 // six lines instead of factoring a shared package because there are only
 // two call sites; we'll factor when there's a third.
 func isAdmin(r *http.Request, cfg Config) bool {
+	if cfg.AdminToken == "" {
+		return false
+	}
 	auth := r.Header.Get("Authorization")
 	if !strings.HasPrefix(auth, "Bearer ") {
 		return false

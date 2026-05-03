@@ -62,3 +62,11 @@ func TestVerify_NonBearerScheme(t *testing.T) {
 		t.Fatalf("status: got %d, want 401", rec.Code)
 	}
 }
+
+func TestIsAdmin_EmptyTokenWithBearer_ReturnsFalse(t *testing.T) {
+	req := httptest.NewRequest("GET", "/api/admin/verify", nil)
+	req.Header.Set("Authorization", "Bearer ")
+	if isAdmin(req, Config{AdminToken: ""}) {
+		t.Fatal("isAdmin returned true with empty AdminToken; this is a latent auth-bypass hazard")
+	}
+}
