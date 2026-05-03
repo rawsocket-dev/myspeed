@@ -3,6 +3,7 @@ import { listResults, type Result } from '../../api';
 import KpiStrip from './KpiStrip';
 import ActivityHeatmap from './ActivityHeatmap';
 import SpeedTimeSeries from './SpeedTimeSeries';
+import TopIpsBar from './TopIpsBar';
 
 type Props = {
   onLogout: () => void;
@@ -48,6 +49,9 @@ export default function AdminDashboard({ onLogout }: Props) {
           <KpiStrip rows={rows} />
           <ActivityHeatmap rows={rows} onDayClick={(d) => setFilter(`date:${d}`)} />
           <SpeedTimeSeries rows={rows} />
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+            <TopIpsBar rows={rows} onIpClick={setFilter} />
+          </div>
           {filter && <div className="text-xs text-slate-500">filter: {filter}</div>}
         </>
       )}
