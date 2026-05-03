@@ -45,6 +45,22 @@ describe('authedFetch', () => {
     expect(args[1]).toBeUndefined();
   });
 
+  it('passes init through unchanged when no token is set', async () => {
+    const init: RequestInit = { method: 'POST', body: '{"x":1}' };
+    await authedFetch('/foo', init);
+    expect(fetchSpy.mock.calls[0]![1]).toBe(init); // same reference, not a copy
+  });
+
+  it('preserves init.method and init.body when a token is set', async () => {
+    setToken('xyz');
+    await authedFetch('/foo', { method: 'POST', body: '{"x":1}' });
+    const passed = fetchSpy.mock.calls[0]![1] as RequestInit;
+    expect(passed.method).toBe('POST');
+    expect(passed.body).toBe('{"x":1}');
+    const headers = new Headers(passed.headers);
+    expect(headers.get('Authorization')).toBe('Bearer xyz');
+  });
+
   it('does not clobber a caller-supplied Authorization header', async () => {
     setToken('xyz');
     await authedFetch('/foo', { headers: { Authorization: 'Bearer caller' } });
