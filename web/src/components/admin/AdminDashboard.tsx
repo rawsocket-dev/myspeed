@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { listResults, type Result } from '../../api';
+import KpiStrip from './KpiStrip';
 
 type Props = {
   onLogout: () => void;
@@ -39,7 +40,7 @@ export default function AdminDashboard({ onLogout }: Props) {
 
       {rows === null && !error && <div className="text-sm text-slate-400">Loading…</div>}
 
-      {rows && <div className="text-sm text-slate-400">Loaded {rows.length} rows.</div>}
+      {rows && <KpiStrip rows={rows} />}
     </div>
   );
 }
