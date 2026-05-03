@@ -4,6 +4,7 @@ import KpiStrip from './KpiStrip';
 import ActivityHeatmap from './ActivityHeatmap';
 import SpeedTimeSeries from './SpeedTimeSeries';
 import TopIpsBar from './TopIpsBar';
+import HourOfDayBar from './HourOfDayBar';
 
 type Props = {
   onLogout: () => void;
@@ -51,6 +52,7 @@ export default function AdminDashboard({ onLogout }: Props) {
           <SpeedTimeSeries rows={rows} />
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
             <TopIpsBar rows={rows} onIpClick={setFilter} />
+            <HourOfDayBar rows={rows} />
           </div>
           {filter && <div className="text-xs text-slate-500">filter: {filter}</div>}
         </>
