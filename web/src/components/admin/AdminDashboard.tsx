@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { listResults, type Result } from '../../api';
 import KpiStrip from './KpiStrip';
+import ActivityHeatmap from './ActivityHeatmap';
 
 type Props = {
   onLogout: () => void;
@@ -9,6 +10,7 @@ type Props = {
 export default function AdminDashboard({ onLogout }: Props) {
   const [rows, setRows] = useState<Result[] | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [filter, setFilter] = useState('');
 
   useEffect(() => {
     let cancelled = false;
@@ -40,7 +42,13 @@ export default function AdminDashboard({ onLogout }: Props) {
 
       {rows === null && !error && <div className="text-sm text-slate-400">Loading…</div>}
 
-      {rows && <KpiStrip rows={rows} />}
+      {rows && (
+        <>
+          <KpiStrip rows={rows} />
+          <ActivityHeatmap rows={rows} onDayClick={(d) => setFilter(`date:${d}`)} />
+          {filter && <div className="text-xs text-slate-500">filter: {filter}</div>}
+        </>
+      )}
     </div>
   );
 }
