@@ -5,6 +5,7 @@ import (
 	"net/http"
 	"os"
 
+	"github.com/seitzbg/speedtest/internal/admin"
 	"github.com/seitzbg/speedtest/internal/asn"
 	"github.com/seitzbg/speedtest/internal/config"
 	"github.com/seitzbg/speedtest/internal/measure"
@@ -37,6 +38,7 @@ func New(cfg config.Config, conn *sql.DB, asnReader *asn.Reader) http.Handler {
 		AdminToken: cfg.AdminToken,
 		ASN:        asnReader,
 	}))
+	mux.Handle("/api/admin/", admin.New(admin.Config{AdminToken: cfg.AdminToken}))
 
 	// Health.
 	mux.Handle("GET /healthz", Health(conn))
