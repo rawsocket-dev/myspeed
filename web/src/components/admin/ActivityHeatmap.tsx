@@ -14,7 +14,6 @@ type Props = {
 
 export default function ActivityHeatmap({ rows, onDayClick }: Props) {
   const cells = dailyCounts(rows, DAYS);
-  const max = Math.max(1, ...cells.map((c) => c.count));
   const [hover, setHover] = useState<{ x: number; y: number; text: string } | null>(null);
 
   // Layout: WEEKS columns × 7 rows. The heatmap reads left-to-right, oldest
@@ -67,7 +66,7 @@ export default function ActivityHeatmap({ rows, onDayClick }: Props) {
             const row = i % 7;
             const x = 30 + col * (CELL + GAP);
             const y = 18 + row * (CELL + GAP);
-            const fill = colorFor(cell.count, max);
+            const fill = colorFor(cell.count);
             return (
               <rect
                 key={cell.date}
@@ -106,7 +105,7 @@ export default function ActivityHeatmap({ rows, onDayClick }: Props) {
   );
 }
 
-function colorFor(count: number, _max: number): string {
+function colorFor(count: number): string {
   // Bucketed (not linear) — matches the GitHub feel and reads better at a
   // glance than a smooth gradient over noisy counts.
   if (count === 0) return '#1e293b'; // slate-800

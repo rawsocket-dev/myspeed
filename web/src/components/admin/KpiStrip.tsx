@@ -18,8 +18,16 @@ export default function KpiStrip({ rows }: Props) {
         label="This week"
         value={String(week.count)}
         sub={
-          <span className={week.deltaVsPrev >= 0 ? 'text-emerald-400' : 'text-rose-400'}>
-            {week.deltaVsPrev >= 0 ? '↑' : '↓'} {Math.abs(week.deltaVsPrev)} vs prev
+          <span
+            className={
+              week.deltaVsPrev > 0
+                ? 'text-emerald-400'
+                : week.deltaVsPrev < 0
+                  ? 'text-rose-400'
+                  : 'text-slate-400'
+            }
+          >
+            {week.deltaVsPrev > 0 ? '↑' : week.deltaVsPrev < 0 ? '↓' : '·'} {Math.abs(week.deltaVsPrev)} vs prev
           </span>
         }
       />
