@@ -21,11 +21,14 @@ describe('token storage', () => {
 });
 
 describe('authedFetch', () => {
-  let fetchSpy: ReturnType<typeof vi.spyOn>;
+  let fetchSpy: ReturnType<typeof makeFetchSpy>;
+  function makeFetchSpy() {
+    return vi.spyOn(globalThis, 'fetch').mockResolvedValue(new Response());
+  }
 
   beforeEach(() => {
     localStorage.clear();
-    fetchSpy = vi.spyOn(globalThis, 'fetch').mockResolvedValue(new Response());
+    fetchSpy = makeFetchSpy();
   });
   afterEach(() => {
     fetchSpy.mockRestore();
