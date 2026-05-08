@@ -1,0 +1,48 @@
+stages: [test, build]
+
+variables:
+  IMAGE: $CI_REGISTRY_IMAGE
+
+backend-test:
+  stage: test
+  image: golang:1.25-alpine
+  script:
+    - go vet ./...
+    - go test -race ./...
+
+frontend-test:
+  stage: test
+  image: node:20-alpine
+  before_script:
+    - corepack enable
+  script:
+    - pnpm -C web install --frozen-lockfile
+    - pnpm -C web build
+
+# Runs on the existing socket-binding runners (privileged = false, host
+# /var/run/docker.sock mounted into the job container). The build talks
+# to the runner host's daemon directly, so layer cache stays warm across
+# pipelines and no DinD service is needed.
+docker-build:
+  stage: build
+  image: docker:24
+  needs: [backend-test, frontend-test]
+  before_script:
+    - echo "$CI_REGISTRY_PASSWORD" | docker login -u "$CI_REGISTRY_USER" --password-stdin "$CI_REGISTRY"
+  script:
+    - docker build
+        --build-arg VERSION="$CI_COMMIT_REF_NAME"
+        -t "$IMAGE:$CI_COMMIT_SHORT_SHA"
+        -t "$IMAGE:$CI_COMMIT_REF_SLUG"
+        .
+    - docker push "$IMAGE:$CI_COMMIT_SHORT_SHA"
+    - docker push "$IMAGE:$CI_COMMIT_REF_SLUG"
+    - |
+      if [ "$CI_COMMIT_BRANCH" = "$CI_DEFAULT_BRANCH" ]; then
+        docker tag "$IMAGE:$CI_COMMIT_SHORT_SHA" "$IMAGE:latest"
+        docker push "$IMAGE:latest"
+      fi
+  rules:
+    - if: '$CI_PIPELINE_SOURCE == "merge_request_event"'
+    - if: '$CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH'
+    - if: '$CI_COMMIT_TAG'
