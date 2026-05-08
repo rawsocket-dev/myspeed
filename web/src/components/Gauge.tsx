@@ -1,9 +1,8 @@
 // Layered neon instrument gauge: track, tick ring, scale labels, peak marker,
 // gradient active arc, needle, center hub, and text labels. Pure SVG. Motion
-// (breathing glow, pulse dot, smooth needle tween, prefers-reduced-motion)
-// is added in later tasks.
+// (breathing glow, pulse dot, smooth needle tween, prefers-reduced-motion).
 import type React from 'react';
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useRef } from 'react';
 import { formatMbps, formatScale } from '../lib/format';
 
 // Aligns with `Direction` from speedtest.ts — same vocabulary, no extra
@@ -94,16 +93,42 @@ function angleFor(value: number, max: number): number {
   return START + pct * (END - START);
 }
 
-// useTweenedAngle smooths abrupt prop changes into an exponential approach
-// toward the target angle. Time constant ~200ms (alpha = 1 - exp(-dt/tau))
-// per frame. When prefers-reduced-motion is set, the hook returns the
-// target unchanged. Refs hold the live target/displayed values so the rAF
-// loop sees the latest target without re-running the effect on every input
-// change.
-function useTweenedAngle(target: number): number {
-  const [displayed, setDisplayed] = useState(target);
-  const targetRef = useRef(target);
-  const displayedRef = useRef(target);
+// Mutates the needle line and gradient arc path attributes for the given
+// angle. Centralised so the rAF tween, the reduce-motion fast-path, and the
+// initial mount layout effect all produce identical attribute writes.
+function writeGeometry(
+  needle: SVGLineElement | null,
+  arc: SVGPathElement | null,
+  angle: number,
+) {
+  const tip = pt(angle);
+  if (needle) {
+    needle.setAttribute('x2', String(tip.x));
+    needle.setAttribute('y2', String(tip.y));
+  }
+  if (arc) {
+    const start = pt(START);
+    const largeArc = angle - START > 180 ? 1 : 0;
+    arc.setAttribute(
+      'd',
+      `M ${start.x} ${start.y} A ${R} ${R} 0 ${largeArc} 1 ${tip.x} ${tip.y}`,
+    );
+  }
+}
+
+// Smooths abrupt target-angle changes into an exponential approach toward
+// the target (time constant ~200 ms). Writes needle/arc attributes
+// imperatively via refs each animation frame instead of going through React
+// state — at 60 Hz that re-render reconciles every tick, scale label, and
+// readout in the gauge SVG, which dominates the live test's frame budget.
+// When prefers-reduced-motion is set, the angle snaps without a tween.
+function useNeedleTween(
+  targetAngle: number,
+  needleRef: React.RefObject<SVGLineElement>,
+  arcRef: React.RefObject<SVGPathElement>,
+) {
+  const targetRef = useRef(targetAngle);
+  const displayedRef = useRef(targetAngle);
   const rafRef = useRef<number | null>(null);
   const lastT = useRef<number>(performance.now());
   const reduceMotionRef = useRef(false);
@@ -114,20 +139,31 @@ function useTweenedAngle(target: number): number {
   useEffect(() => {
     const m = window.matchMedia('(prefers-reduced-motion: reduce)');
     reduceMotionRef.current = m.matches;
-    const onChange = () => { reduceMotionRef.current = m.matches; };
+    const onChange = () => {
+      reduceMotionRef.current = m.matches;
+    };
     m.addEventListener('change', onChange);
     return () => m.removeEventListener('change', onChange);
+  }, []);
+
+  // Set initial DOM attributes synchronously after mount, before paint, so
+  // the first frame already shows the needle and arc at the initial target.
+  useLayoutEffect(() => {
+    writeGeometry(needleRef.current, arcRef.current, targetRef.current);
+    // Mount-only — subsequent updates flow through the rAF loop in the
+    // effect below.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   // On every target change, keep the ref current. Start the rAF loop if it
   // isn't already running. The loop self-terminates when within 0.05° of
   // the target.
   useEffect(() => {
-    targetRef.current = target;
+    targetRef.current = targetAngle;
 
     if (reduceMotionRef.current) {
-      displayedRef.current = target;
-      setDisplayed(target);
+      displayedRef.current = targetAngle;
+      writeGeometry(needleRef.current, arcRef.current, targetAngle);
       return;
     }
     if (rafRef.current != null) return;
@@ -138,7 +174,7 @@ function useTweenedAngle(target: number): number {
     const tick = (now: number) => {
       if (reduceMotionRef.current) {
         displayedRef.current = targetRef.current;
-        setDisplayed(targetRef.current);
+        writeGeometry(needleRef.current, arcRef.current, targetRef.current);
         rafRef.current = null;
         return;
       }
@@ -148,17 +184,17 @@ function useTweenedAngle(target: number): number {
       const next = displayedRef.current + (targetRef.current - displayedRef.current) * alpha;
       if (Math.abs(targetRef.current - next) < 0.05) {
         displayedRef.current = targetRef.current;
-        setDisplayed(targetRef.current);
+        writeGeometry(needleRef.current, arcRef.current, targetRef.current);
         rafRef.current = null;
         return;
       }
       displayedRef.current = next;
-      setDisplayed(next);
+      writeGeometry(needleRef.current, arcRef.current, next);
       rafRef.current = requestAnimationFrame(tick);
     };
 
     rafRef.current = requestAnimationFrame(tick);
-  }, [target]);
+  }, [targetAngle, needleRef, arcRef]);
 
   // Cancel any in-flight rAF on unmount.
   useEffect(() => {
@@ -167,8 +203,6 @@ function useTweenedAngle(target: number): number {
       rafRef.current = null;
     };
   }, []);
-
-  return displayed;
 }
 
 export default function Gauge({ value, peak, max, label, active, variant }: Props) {
@@ -176,16 +210,12 @@ export default function Gauge({ value, peak, max, label, active, variant }: Prop
   const start = pt(START);
   const end = pt(END);
   const targetAngle = angleFor(value, max);
-  const displayedAngle = useTweenedAngle(targetAngle);
-  const needle = pt(displayedAngle);
+  const needleRef = useRef<SVGLineElement>(null);
+  const arcRef = useRef<SVGPathElement>(null);
+  useNeedleTween(targetAngle, needleRef, arcRef);
   const peakAngle = peak > 0 ? angleFor(peak, max) : null;
 
   const trackPath = `M ${start.x} ${start.y} A ${R} ${R} 0 1 1 ${end.x} ${end.y}`;
-  const arcPath = (() => {
-    const tip = pt(displayedAngle);
-    const largeArc = displayedAngle - START > 180 ? 1 : 0;
-    return `M ${start.x} ${start.y} A ${R} ${R} 0 ${largeArc} 1 ${tip.x} ${tip.y}`;
-  })();
 
   return (
     <div
@@ -273,10 +303,12 @@ export default function Gauge({ value, peak, max, label, active, variant }: Prop
           );
         })()}
 
-        {/* Active arc (gradient) — animated via [data-gauge-arc][data-active].
-            The custom properties --gauge-glow / --gauge-glow-soft drive the
-            keyframe so its halo color tracks the variant; the inline filter
-            is the static fallback for prefers-reduced-motion or inactive. */}
+        {/* Active arc (gradient) — `d` set imperatively by useNeedleTween so
+            the rAF tween doesn't drag React reconciliation along with it.
+            Animated via [data-gauge-arc][data-active]. The custom properties
+            --gauge-glow / --gauge-glow-soft drive the keyframe so its halo
+            color tracks the variant; the inline filter is the static
+            fallback for prefers-reduced-motion or inactive. */}
         <g
           data-gauge-arc
           data-active={active ? 'true' : 'false'}
@@ -290,7 +322,7 @@ export default function Gauge({ value, peak, max, label, active, variant }: Prop
           } as React.CSSProperties}
         >
           <path
-            d={arcPath}
+            ref={arcRef}
             fill="none"
             stroke={`url(#${v.gradId})`}
             strokeWidth={TRACK_STROKE}
@@ -298,9 +330,10 @@ export default function Gauge({ value, peak, max, label, active, variant }: Prop
           />
         </g>
 
-        {/* Needle */}
+        {/* Needle — x2/y2 set imperatively by useNeedleTween. */}
         <line
-          x1={CX} y1={CY} x2={needle.x} y2={needle.y}
+          ref={needleRef}
+          x1={CX} y1={CY}
           stroke={v.needle}
           strokeWidth={2.5}
           style={{ filter: 'drop-shadow(0 0 3px #fff)' }}

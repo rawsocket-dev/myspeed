@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef } from 'react';
 import uPlot, { type AlignedData, type Options } from 'uplot';
 import type { LiveSample, Direction } from '../lib/speedtest';
 import { formatMbps, formatScale } from '../lib/format';
@@ -63,9 +63,15 @@ export default function DirectionChart({ samples, direction, active, peak }: Pro
   const containerRef = useRef<HTMLDivElement>(null);
   const plotRef = useRef<uPlot | null>(null);
   const peakRef = useRef(peak);
-  const [cursor, setCursor] = useState<
-    { x: number; y: number; mbps: number; left: number; right: number; bottom: number } | null
-  >(null);
+  // Cursor overlay refs. The SVG and its three children render once and
+  // their dynamic attributes (positions, text) are mutated imperatively on
+  // every flush. Going through React state for these triggered a full
+  // overlay re-render at sample rate (10–30 Hz), which dominated the live
+  // chart's cost on phones once the cleaner halo/throttle work was in.
+  const cursorOverlayRef = useRef<SVGSVGElement>(null);
+  const cursorLineRef = useRef<SVGLineElement>(null);
+  const cursorCircleRef = useRef<SVGCircleElement>(null);
+  const cursorTextRef = useRef<SVGTextElement>(null);
   // Latest in-direction sample's data values (NOT pixel coords). Held in a
   // ref so the resize listener can re-derive pixel positions without needing
   // to re-register on every sample push.
@@ -245,10 +251,10 @@ export default function DirectionChart({ samples, direction, active, peak }: Pro
       // re-registered when samples change.
       const data = cursorDataRef.current;
       if (data == null) {
-        setCursor(null);
+        hideCursorOverlay();
         return;
       }
-      setCursor(readCursorPixels(plotRef.current, data.t, data.mbps));
+      writeCursorOverlay(plotRef.current, data.t, data.mbps);
     };
     window.addEventListener('resize', onResize);
     return () => {
@@ -258,12 +264,66 @@ export default function DirectionChart({ samples, direction, active, peak }: Pro
     };
   }, [direction]);
 
+  // Mutates the cursor overlay's SVG attributes for the latest sample.
+  // Keeping this imperative avoids a React re-render of the overlay on
+  // every sample push (10–30 Hz during a live test).
+  const writeCursorOverlay = (plot: uPlot, t: number, mbps: number) => {
+    const px = readCursorPixels(plot, t, mbps);
+    // Clamp the dot's cx so its 3.6 px peak pulse radius plus the 4 px
+    // drop-shadow halo never spill past the plot edges.
+    const dotX = Math.max(px.left + 8, Math.min(px.x, px.right - 8));
+    const overlay = cursorOverlayRef.current;
+    const line = cursorLineRef.current;
+    const circle = cursorCircleRef.current;
+    const text = cursorTextRef.current;
+    if (line) {
+      line.setAttribute('x1', String(dotX));
+      line.setAttribute('y1', String(px.y));
+      line.setAttribute('x2', String(dotX));
+      line.setAttribute('y2', String(px.bottom - 2));
+    }
+    if (circle) {
+      circle.setAttribute('cx', String(dotX));
+      circle.setAttribute('cy', String(px.y));
+    }
+    if (text) {
+      // Text anchor flips near the plot edges so the label stays inside
+      // the chart area instead of spilling past the right padding.
+      const textX =
+        px.x > px.right - 16
+          ? px.right - 2
+          : px.x < px.left + 16
+            ? px.left + 2
+            : px.x;
+      const anchor =
+        px.x > px.right - 16
+          ? 'end'
+          : px.x < px.left + 16
+            ? 'start'
+            : 'middle';
+      text.setAttribute('x', String(textX));
+      text.setAttribute('y', String(px.y - 8));
+      text.setAttribute('text-anchor', anchor);
+      text.textContent = formatMbps(mbps);
+    }
+    if (overlay && overlay.style.display === 'none') {
+      overlay.style.display = '';
+    }
+  };
+
+  const hideCursorOverlay = () => {
+    const overlay = cursorOverlayRef.current;
+    if (overlay && overlay.style.display !== 'none') {
+      overlay.style.display = 'none';
+    }
+  };
+
   useEffect(() => {
     if (!plotRef.current) return;
 
     // doFlush walks the latest samples (read from samplesRef so a delayed
     // timer always sees the freshest data), pushes to uPlot, and updates
-    // the cursor.
+    // the cursor overlay imperatively.
     const doFlush = () => {
       flushTimerRef.current = null;
       lastFlushRef.current = performance.now();
@@ -293,10 +353,10 @@ export default function DirectionChart({ samples, direction, active, peak }: Pro
 
       if (lastT != null && lastMbps != null) {
         cursorDataRef.current = { t: lastT, mbps: lastMbps };
-        setCursor(readCursorPixels(plot, lastT, lastMbps));
+        writeCursorOverlay(plot, lastT, lastMbps);
       } else {
         cursorDataRef.current = null;
-        setCursor(null);
+        hideCursorOverlay();
       }
     };
 
@@ -344,69 +404,42 @@ export default function DirectionChart({ samples, direction, active, peak }: Pro
       </div>
       <div className="relative w-full">
         <div ref={containerRef} className="w-full" />
-        {cursor && (() => {
-          // Clamp the dot's cx so its 3.6 px peak pulse radius plus the
-          // 4 px drop-shadow halo never spill past the plot edges. The
-          // "now" vertical line uses the same clamped x so the dot and
-          // line stay aligned even at the rightmost data point.
-          const dotX = Math.max(cursor.left + 8, Math.min(cursor.x, cursor.right - 8));
-          return (
-          <svg
-            className="absolute inset-0 pointer-events-none overflow-visible"
-            aria-hidden
-          >
-            {/* Vertical "now" dashed line from the cursor down to the chart bottom. */}
-            <line
-              x1={dotX}
-              y1={cursor.y}
-              x2={dotX}
-              y2={cursor.bottom - 2}
-              stroke="rgba(248, 250, 252, 0.18)"
-              strokeWidth={1}
-              strokeDasharray="2 3"
-            />
-            {/* Glowing pulsing cursor dot. */}
-            <circle
-              cx={dotX}
-              cy={cursor.y}
-              r={3.5}
-              className="chart-cursor"
-              fill={v.accent}
-              style={{ filter: `drop-shadow(0 0 4px ${v.accent})` }}
-            />
-            {/* Current-Mbps text floating above the dot, with a dark stroke
-                so it stays readable when it crosses the line/fill. The
-                anchor flips near the plot edges so the label stays inside
-                the chart area instead of spilling past the right padding. */}
-            <text
-              x={
-                cursor.x > cursor.right - 16
-                  ? cursor.right - 2
-                  : cursor.x < cursor.left + 16
-                    ? cursor.left + 2
-                    : cursor.x
-              }
-              y={cursor.y - 8}
-              textAnchor={
-                cursor.x > cursor.right - 16
-                  ? 'end'
-                  : cursor.x < cursor.left + 16
-                    ? 'start'
-                    : 'middle'
-              }
-              fontSize={9}
-              fontFamily="ui-monospace, Menlo, monospace"
-              fontWeight={600}
-              fill="#e2e8f0"
-              stroke="#050912"
-              strokeWidth={3}
-              paintOrder="stroke"
-            >
-              {formatMbps(cursor.mbps)}
-            </text>
-          </svg>
-          );
-        })()}
+        {/* Cursor overlay renders once. Its line/circle/text positions and
+            the readout text are mutated imperatively in writeCursorOverlay
+            on every flush — going through React state here re-rendered the
+            overlay at sample rate, which the rest of the perf work made the
+            dominant remaining cost. Hidden via display:none until there's
+            data to show. */}
+        <svg
+          ref={cursorOverlayRef}
+          className="absolute inset-0 pointer-events-none overflow-visible"
+          style={{ display: 'none' }}
+          aria-hidden
+        >
+          <line
+            ref={cursorLineRef}
+            stroke="rgba(248, 250, 252, 0.18)"
+            strokeWidth={1}
+            strokeDasharray="2 3"
+          />
+          <circle
+            ref={cursorCircleRef}
+            r={3.5}
+            className="chart-cursor"
+            fill={v.accent}
+            style={{ filter: `drop-shadow(0 0 4px ${v.accent})` }}
+          />
+          <text
+            ref={cursorTextRef}
+            fontSize={9}
+            fontFamily="ui-monospace, Menlo, monospace"
+            fontWeight={600}
+            fill="#e2e8f0"
+            stroke="#050912"
+            strokeWidth={3}
+            paintOrder="stroke"
+          />
+        </svg>
       </div>
     </div>
   );
