@@ -31,6 +31,16 @@ export default function Home() {
   // effect after the next render commit. A useRef gives us a synchronous
   // mutex that blocks concurrent invocations regardless of render timing.
   const inFlightRef = useRef(false);
+  // Halve the sample-driven re-render rate. Cloudflare's engine pushes
+  // ~30 Hz during a phase; that cadence drove the gauge readout, peak
+  // computation, and chart flush every tick, which on slower devices
+  // (and even mid-range desktops with the speedtest workers loaded)
+  // shows up as visible animation jank. The underlying `samples` array
+  // still receives every point — only the React state push is rate-cut,
+  // so the chart's eventual `setData` walks the full series and the
+  // final `kind: 'done'` setState below carries every sample for the
+  // results view.
+  const sampleCounter = useRef(0);
 
   useEffect(() => {
     fetchMeta().then(setMeta).catch(() => {});
@@ -41,12 +51,17 @@ export default function Home() {
     inFlightRef.current = true;
     const samples: LiveSample[] = [];
     const partial: Partial<FinalResults> = {};
+    sampleCounter.current = 0;
     setState({ kind: 'running', phase: 'starting', samples, partial });
 
     try {
       const final = await run({
         onSample: (s) => {
           samples.push(s);
+          sampleCounter.current += 1;
+          // Push state on odd ticks (1, 3, 5, ...) so the very first
+          // sample lands immediately and we still flush at half rate.
+          if (sampleCounter.current % 2 === 0) return;
           setState((prev) =>
             prev.kind === 'running' ? { ...prev, samples: [...samples] } : prev,
           );
