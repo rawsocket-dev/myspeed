@@ -10,7 +10,9 @@ default:
 
 backend-test:
   stage: test
-  image: golang:1.25-alpine
+  # Debian base — `go test -race` needs cgo, which needs gcc. The
+  # alpine image ships without a C toolchain.
+  image: golang:1.25
   script:
     - go vet ./...
     - go test -race ./...
@@ -19,7 +21,11 @@ frontend-test:
   stage: test
   image: node:20-alpine
   before_script:
+    # Pin pnpm to the major matching `lockfileVersion: '9.0'`. Without
+    # this, corepack pulls the latest pnpm (currently 11) which needs
+    # Node 22's built-in `node:sqlite` and crashes on Node 20.
     - corepack enable
+    - corepack prepare pnpm@9 --activate
   script:
     - pnpm -C web install --frozen-lockfile
     - pnpm -C web build
