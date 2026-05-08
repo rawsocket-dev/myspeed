@@ -1,8 +1,8 @@
 services:
   speedtest:
-    # Pulls from the Forgejo registry by default; uncomment `build: .` to
-    # tag a local build under this name instead.
-    image: git.fiber.house/seitz/myspeed:latest
+    # Pulls from the GitLab container registry by default; uncomment
+    # `build: .` to tag a local build under this name instead.
+    image: git.fiber.house:5050/munro/myspeed:latest
     # build: .
     container_name: speedtest
     ports:
