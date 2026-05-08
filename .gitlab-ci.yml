@@ -3,6 +3,11 @@ stages: [test, build]
 variables:
   IMAGE: $CI_REGISTRY_IMAGE
 
+# Pin all jobs to the amd64 runner pool. The instance runners are tagged
+# (`run_untagged = false`) and won't pick up jobs without a matching tag.
+default:
+  tags: [amd64]
+
 backend-test:
   stage: test
   image: golang:1.25-alpine
